@@ -8,6 +8,8 @@
  */
 import { resolveAppTemplates } from './template-resolution'
 import { appDesignSystemPayload } from './design-system'
+import { appDirOf } from './scaffold'
+import { readAppCapabilities, readCapabilitiesMirror } from '../capabilities/selection'
 
 export interface AppRow {
   id: string
@@ -24,6 +26,8 @@ export interface AppRow {
 export function appPayload(row: AppRow): Record<string, unknown> {
   const templates = resolveAppTemplates(row.id)
   const design = appDesignSystemPayload(row.id)
+  // 能力选择：文件优先，镜像兜底；旧应用可为 null/[]
+  const selection = readAppCapabilities(appDirOf(row.id)) ?? readCapabilitiesMirror(row.id)
   return {
     id: row.id,
     name: row.name,
@@ -34,6 +38,8 @@ export function appPayload(row: AppRow): Record<string, unknown> {
     requirementTemplateId: templates.requirement.id,
     requirementTemplateName: templates.requirement.name,
     designSystem: design.designSystem,
+    base: selection?.base?.id ?? null,
+    capabilities: selection ? selection.capabilities.map(item => item.id) : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }

@@ -8,12 +8,15 @@
  * - 应用不存在 → 404；应用目录缺失 → 409；
  * - 无设计 → 200 + `{ empty: true, reason }`（不 500）；
  * - 文件缺失/JSON 损坏由核心降级为 warn/fail。
- * - D2 保持 14 项（新增 `api-design` 接口设计文档）。
+ * - C4：**21 项**（14 项设计一致性 + 7 项能力/平台检查，后者只可能 pass/warn）；
+ *   从注册表取当前选择基座目录传入核心做 `base-cleanliness`（旧应用无选择文件时不传 → warn）。
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { db } from '../db'
 import { appDirOf } from '../apps/scaffold'
+import { readAppCapabilities } from '../capabilities/selection'
+import { getBasePack } from '../capabilities/registry'
 
 export type FidelityStatus = 'pass' | 'warn' | 'fail'
 
@@ -59,7 +62,7 @@ export interface DesignFidelityReport {
 type CoreReport = Omit<DesignFidelityReport, 'appId'>
 
 interface FidelityCore {
-  runFidelityCheck: (input: { appDir: string }) => CoreReport
+  runFidelityCheck: (input: { appDir: string; baseDir?: string }) => CoreReport
 }
 
 const REPO_CORE = path.resolve(
@@ -114,6 +117,9 @@ export function runDesignFidelity(appId: string, options: DesignFidelityOptions 
   if (!fs.existsSync(appDir)) throw httpError(409, `应用目录不存在：${appDir}`)
 
   const core = loadCore(appDir)
-  const report = core.runFidelityCheck({ appDir })
+  // 当前选择基座目录（旧应用无 docs/capabilities.json → 不传，核心只 warn）
+  const selection = readAppCapabilities(appDir)
+  const baseDir = selection ? getBasePack(selection.base.id)?.dir : undefined
+  const report = core.runFidelityCheck({ appDir, ...(baseDir ? { baseDir } : {}) })
   return { appId, ...report }
 }

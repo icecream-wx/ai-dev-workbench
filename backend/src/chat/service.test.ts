@@ -257,6 +257,7 @@ test('buildViewPrompt：按视图给出产物路径与 skill，不输出聊天�
   assert.match(requirements, /不要主动读取不存在的设计文件/)
   assert.match(requirements, /不存在是正常的/)
   assert.ok(requirements.includes(chinese), '需求视图应注入中文要求')
+  assert.match(requirements, /内部推理（reasoning\/thinking）也必须直接使用简体中文/, '需求视图应要求内部推理直接中文')
   assert.equal(requirements.includes('<<<DOC_JSON>>>'), false)
   assert.equal(requirements.includes('MOD-001'), false)
 
@@ -341,6 +342,53 @@ test('buildViewPrompt：focus 文本清洗（单行 + 限长），非法 level �
     focus: { anchor: 'sec-1', title: '目标', level: Number.NaN }
   })
   assert.equal(invalidLevel.includes('本轮聚焦章节'), false)
+})
+
+test('能力目录：有 capabilities 时三视图 prompt 都含目录；无能力时与旧输出完全一致', async () => {
+  const dataDir = process.env.RG_DATA_DIR as string
+  const packDir = path.join(dataDir, 'capabilities', 'demo-kit')
+  fs.mkdirSync(packDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(packDir, 'pack.json'),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        kind: 'capability',
+        id: 'demo-kit',
+        name: '演示能力',
+        version: '1.0.0',
+        summary: '演示',
+        requires: { base: ['eos-app'], runtime: ['eos-9'] },
+        provides: {}
+      },
+      null,
+      2
+    )}\n`,
+    'utf8'
+  )
+  const appDir = path.join(projects, 'chat-app')
+  fs.mkdirSync(path.join(appDir, 'docs'), { recursive: true })
+  fs.writeFileSync(
+    path.join(appDir, 'docs', 'capabilities.json'),
+    `${JSON.stringify(
+      { schemaVersion: 1, base: { id: 'eos-app' }, capabilities: [{ id: 'demo-kit' }] },
+      null,
+      2
+    )}\n`,
+    'utf8'
+  )
+
+  for (const view of ['requirements', 'design', 'development'] as const) {
+    const prompt = service.appChatTarget({ id: 'chat-app', name: '对话应用' }, view).buildPrompt('你好', {})
+    assert.match(prompt, /已启用能力：demo-kit（演示能力 v1\.0\.0）/)
+    assert.match(prompt, /docs\/capabilities\/index\.md/)
+    assert.ok(prompt.indexOf('已启用能力') > prompt.indexOf('当前视图：'), '能力目录在 framing 之后')
+    assert.ok(prompt.indexOf('已启用能力') < prompt.indexOf('用户消息：'), '能力目录在用户消息之前')
+  }
+
+  // 无选择文件（chat-app-2）→ 输出与 buildViewPrompt 完全一致
+  const plainTarget = service.appChatTarget({ id: 'chat-app-2', name: '无能力应用' }, 'design')
+  assert.equal(plainTarget.buildPrompt('生成设计', {}), service.buildViewPrompt('design', '生成设计'))
 })
 
 test('handleAppChat：每视图一个活跃会话，第二轮复用同一会话', async () => {

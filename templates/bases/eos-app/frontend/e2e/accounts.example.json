@@ -1,0 +1,32 @@
+{
+  "baseUrl": "http://127.0.0.1:3002/",
+  "accounts": [
+    {
+      "alias": "editor",
+      "role": "editor",
+      "tenant": "e2e",
+      "appId": "CHANGE_ME",
+      "description": "主流程用例：可编辑",
+      "username": "e2e_editor",
+      "passwordEnv": "E2E_EDITOR_PASSWORD"
+    },
+    {
+      "alias": "viewer",
+      "role": "viewer",
+      "tenant": "e2e",
+      "appId": "CHANGE_ME",
+      "description": "权限矩阵用例：只读",
+      "username": "e2e_viewer",
+      "passwordEnv": "E2E_VIEWER_PASSWORD"
+    },
+    {
+      "alias": "approver",
+      "role": "approver",
+      "tenant": "e2e",
+      "appId": "CHANGE_ME",
+      "description": "审批/越权用例",
+      "username": "e2e_approver",
+      "passwordCmd": "security find-generic-password -s eos-e2e-approver -w"
+    }
+  ]
+}

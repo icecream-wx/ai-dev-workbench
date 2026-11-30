@@ -5,7 +5,7 @@ description: 启动应用、检查关键路径并截图
 请在本应用工作区里做一次可运行性检查。
 
 - 范围：$ARGUMENTS（为空表示检查主要页面/接口的关键路径）
-- 先读 `AGENTS.md`、`README.md`、`backend/` 与前端代码，确认启动方式与端口。
+- 先读 `AGENTS.md`、`README.md`、`code/backend/` 与前端代码（`code/frontend/`），确认启动方式与端口。
 - 启动应用（后端 EOS/Java、前端如已存在），检查关键路径；失败时先修阻塞问题。
 - 检查通过后截图（项目根目录或 `docs/screenshots/`），并在回复里列出：
   启动命令、访问地址、检查过的路径、截图路径、未验证项。

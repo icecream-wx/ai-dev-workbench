@@ -1,0 +1,12 @@
+{
+  "app.name": "{{APP_ID}}",
+  "afcenter.server": "{{AFCENTER_SERVER}}",
+  "afcenter.gateway": "{{AFCENTER_GATEWAY}}",
+  "afcenter.sourcesyskey": "{{AFCENTER_SOURCESYSKEY}}",
+  "afcenter.appid": "{{AFCENTER_APPID}}",
+  "afcenter.client.hostname": "{{AFCENTER_CLIENT_HOSTNAME}}",
+  "afcenter.client.port": {{AFCENTER_CLIENT_PORT}},
+  "webpack.dev.hostname": "{{WEBPACK_DEV_HOST}}",
+  "webpack.dev.port": {{WEBPACK_DEV_PORT}},
+  "components.client.url": "{{COMPONENTS_CLIENT_URL}}"
+}

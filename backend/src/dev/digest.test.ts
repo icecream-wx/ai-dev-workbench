@@ -198,7 +198,9 @@ test('ui-check：按 Epic/页面集分节；页面表含类型/来源/契约；�
   const { buildUiCheckSkeleton } = await import('./ui-check')
   const skeleton = buildUiCheckSkeleton(PAGES, DESIGN_SYSTEM)
   assert.match(skeleton, /### EP-001 供应商管理/)
-  assert.match(skeleton, /\| 设计页 \| 类型\/来源 \| 蓝图 \| 契约 \| 字段\/列 \| 操作 \| 布局\/交互 \| 差异\/决策 \|/)
+  assert.match(skeleton, /\| 设计页 \| 类型\/来源 \| 蓝图 \| 契约 \| 字段\/列 \| 操作 \| 布局\/交互 \| 能力\/平台约束 \| 差异\/决策 \|/)
+  assert.match(skeleton, /能力\/平台约束六维：用户\/组织\/字典\/租户\/权限\/附件/)
+  assert.match(skeleton, /未填不阻断/)
   assert.match(skeleton, /reference ← afcenter-app-templates-v1\/operations-management\/list/)
   assert.match(
     skeleton,

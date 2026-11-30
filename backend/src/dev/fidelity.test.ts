@@ -3,7 +3,7 @@
  *
  * - 脚本 fixture：pass/warn/fail、无设计、--strict；
  * - 后端：正常、无应用、无设计、应用目录缺失；
- * - D2 保持 14 项（新增 api-design）；
+ * - C4：共 21 项（14 项设计一致性 + 7 项能力/平台检查）；
  * - 临时目录；不启动 opencode、不调用模型。
  */
 import assert from 'node:assert/strict'
@@ -164,6 +164,90 @@ function skeletonUiCheckFile(appDir: string): void {
   write(path.join(appDir, 'docs/design/ui-check.md'), `<!-- adw:ui-check:skeleton hash:${hash} -->\n${body}`)
 }
 
+// ---- C4：能力/平台检查 fixture ----
+
+const E2E_FILES = ['code/frontend/e2e/README.md', 'code/frontend/e2e/account-store.cjs']
+
+function writeCapsDoc(appDir: string, ids: string[] = ['eos-dev-kit']): void {
+  write(
+    path.join(appDir, 'docs/capabilities.json'),
+    json({ schemaVersion: 1, base: { id: 'eos-app' }, capabilities: ids.map(id => ({ id })) })
+  )
+  write(
+    path.join(appDir, 'docs/capabilities/index.md'),
+    `# 应用能力\n\n${ids.map(id => `- \`${id}\``).join('\n')}\n`
+  )
+}
+
+function writeManagedCapability(
+  appDir: string,
+  options: { id?: string; content?: string; hash?: string; files?: Array<{ target: string; sha256: string }> } = {}
+): void {
+  const id = options.id ?? 'eos-dev-kit'
+  const target = '.opencode/skills/eos-development-efficiency/SKILL.md'
+  const content = options.content ?? '# 能力入口\n'
+  write(path.join(appDir, target), content)
+  const sha = createHash('sha256').update(content).digest('hex')
+  write(
+    path.join(appDir, 'docs/capabilities', id, '_manifest.json'),
+    json({
+      managed: true,
+      kind: 'capability',
+      id,
+      version: '1.0.0',
+      packHash: 'pack-hash',
+      files: options.files ?? [{ target, sha256: options.hash ?? sha }]
+    })
+  )
+}
+
+function writeAgentsBlocks(appDir: string, blocks: string[] = ['base', 'workbench', 'capabilities', 'user']): void {
+  const content = blocks.map(block => `<!-- adw:${block}:begin -->\n${block}\n<!-- adw:${block}:end -->`).join('\n')
+  write(path.join(appDir, 'AGENTS.md'), `# 应用约定\n${content}\n`)
+}
+
+function writeManagedPermission(appDir: string, allowed: string[] = []): void {
+  const edit: Record<string, string> = { '*': 'allow' }
+  for (const key of [
+    '.opencode/skills/**',
+    '.opencode/commands/**',
+    '.opencode/plugins/**',
+    '.opencode/scripts/**',
+    '.opencode/docs/**',
+    '.opencode/tests/**'
+  ]) {
+    edit[key] = allowed.includes(key) ? 'allow' : 'deny'
+  }
+  write(path.join(appDir, 'opencode.json'), json({ $schema: 'https://opencode.ai/config.json', permission: { edit } }))
+}
+
+function writeCapabilityFixture(appDir: string): void {
+  write(path.join(appDir, 'code/backend/pom.xml'), '<project />\n')
+  write(path.join(appDir, 'code/frontend/package.json'), '{}\n')
+  writeCapsDoc(appDir)
+  writeManagedCapability(appDir)
+  write(path.join(appDir, '.opencode/plugins/config/skill-priority.json'), json({ version: 2, rules: [] }))
+  writeAgentsBlocks(appDir)
+  writeManagedPermission(appDir)
+  for (const file of E2E_FILES) write(path.join(appDir, file), 'e2e\n')
+}
+
+function cleanBaseDir(name: string): string {
+  const dir = path.join(root, 'bases', name)
+  write(path.join(dir, 'pack.json'), json({ schemaVersion: 1, kind: 'base', id: name }))
+  write(path.join(dir, 'README.md'), 'clean base\n')
+  return dir
+}
+
+function dirtyBaseDir(name: string): string {
+  const dir = path.join(root, 'bases', name)
+  write(path.join(dir, 'pack.json'), json({ schemaVersion: 1, kind: 'base', id: name }))
+  write(path.join(dir, 'src', 'DemoController.java'), 'class MaterialFileController {}\n')
+  write(path.join(dir, 'src', 'config.properties'), 'ip=192.168.10.11\nkey=0123456789abcdef0123456789abcdef\n')
+  write(path.join(dir, 'node_modules', 'skip.js'), 'MaterialFileController\n')
+  return dir
+}
+
 /** 与 core/后端一致：sha256(entities + pages + design-system) */
 function designHashOf(appDir: string): string {
   const hash = createHash('sha256')
@@ -194,12 +278,12 @@ function frontend(appDir: string, options: { views?: boolean; routes?: number } 
     (_, index) => `  { path: '/${index === 0 ? '' : `page-${index}`}', name: 'p${index}', component: AppIndex },`
   ).join('\n')
   write(
-    path.join(appDir, 'frontend/src/router/index.js'),
+    path.join(appDir, 'code/frontend/src/router/index.js'),
     `import AppIndex from '@/views/AppIndex.vue'\nconst routes = [\n${routeLines}\n]\nexport default routes\n`
   )
   if (options.views === false) return
   write(
-    path.join(appDir, 'frontend/src/views/product/ProductList.vue'),
+    path.join(appDir, 'code/frontend/src/views/product/ProductList.vue'),
     [
       '<template>',
       '  <BusinessListPage>',
@@ -216,7 +300,7 @@ function frontend(appDir: string, options: { views?: boolean; routes?: number } 
     ].join('\n')
   )
   write(
-    path.join(appDir, 'frontend/src/views/product/ProductForm.vue'),
+    path.join(appDir, 'code/frontend/src/views/product/ProductForm.vue'),
     [
       '<template>',
       '  <pm-form-dialog>',
@@ -346,6 +430,7 @@ function buildPassApp(name: string): string {
   prototypesFresh(appDir)
   write(path.join(appDir, 'docs/design/api-design.md'), apiMarkdown())
   frontend(appDir, { routes: 2 })
+  writeCapabilityFixture(appDir)
   return appDir
 }
 
@@ -465,11 +550,11 @@ function checkById(report: Record<string, any>, id: string): Record<string, any>
   return (report.checks as Array<Record<string, any>>).find(check => check.id === id) ?? {}
 }
 
-test('脚本：完整 fixture 全部通过（exit 0，14 项）', () => {
+test('脚本：完整 fixture 全部通过（exit 0，21 项；--base 提供干净基座目录）', () => {
   const appDir = buildPassApp('pass')
-  const { report } = runCli(appDir)
+  const { report } = runCli(appDir, ['--base', cleanBaseDir('clean-base')])
   assert.equal(report.empty, false)
-  assert.equal(report.summary.total, 14)
+  assert.equal(report.summary.total, 21)
   assert.equal(report.summary.fail, 0)
   assert.equal(report.summary.warn, 0)
   assert.equal(report.summary.status, 'pass')
@@ -490,10 +575,23 @@ test('脚本：完整 fixture 全部通过（exit 0，14 项）', () => {
     'template-contract',
     'ui-check',
     'prototypes',
-    'api-design'
+    'api-design',
+    'app-layout',
+    'capabilities-doc',
+    'capability-assets',
+    'agents-blocks',
+    'permission-floor',
+    'base-cleanliness',
+    'e2e-harness'
   ]) {
     assert.equal(statuses[id], 'pass', `${id} 应通过：${JSON.stringify(statuses)}`)
   }
+  const layout = checkById(report, 'app-layout')
+  assert.match(String(layout.evidence), /code\/backend\/pom\.xml/)
+  const assets = checkById(report, 'capability-assets')
+  assert.match(String(assets.evidence), /sha256 一致/)
+  const base = checkById(report, 'base-cleanliness')
+  assert.match(String(base.evidence), /未命中业务标识/)
 })
 
 test('脚本：无视图/ui-check/PNG → warn 且 exit 0；--strict 不改退出码（无 fail）', () => {
@@ -525,11 +623,11 @@ test('脚本：无视图/ui-check/PNG → warn 且 exit 0；--strict 不改退�
   assert.ok(stdout.length > 0)
 })
 
-test('ui-check 警告 hint：骨架/缺失给出对应可操作提示（仍 14 项）', () => {
+test('ui-check 警告 hint：骨架/缺失给出对应可操作提示（仍 21 项）', () => {
   const skeletonApp = buildWarnApp('ui-check-skeleton')
   skeletonUiCheckFile(skeletonApp)
   const skeletonReport = runCli(skeletonApp).report
-  assert.equal(skeletonReport.summary.total, 14)
+  assert.equal(skeletonReport.summary.total, 21)
   const skeletonCheck = checkById(skeletonReport, 'ui-check')
   assert.equal(skeletonCheck.status, 'warn')
   assert.match(String(skeletonCheck.evidence), /已生成未填/)
@@ -556,10 +654,10 @@ test('脚本：缺蓝图 → fail（默认 exit 0，--strict exit 1）', () => {
   assert.equal(strict.status, 1, '--strict 且 fail 时 exit 1')
 
   const noFrontend = buildPassApp('fail-no-frontend')
-  fs.rmSync(path.join(noFrontend, 'frontend'), { recursive: true, force: true })
+  fs.rmSync(path.join(noFrontend, 'code', 'frontend'), { recursive: true, force: true })
   const noFrontendReport = runCli(noFrontend).report
   assert.equal(checkStatuses(noFrontendReport).implementation, 'fail')
-  assert.match(JSON.stringify(noFrontendReport.checks), /frontend\/src/)
+  assert.match(JSON.stringify(noFrontendReport.checks), /code\/frontend\/src/)
   assert.equal(noFrontendReport.summary.status, 'fail')
 })
 
@@ -570,7 +668,7 @@ test('脚本：风格样式新/旧路径都接受，缺失只 warn 不 fail', ()
   write(path.join(stylesDir, 'platform-blue/style.css'), '/* style */\n')
 
   const fresh = runCli(appDir)
-  assert.equal(fresh.report.summary.total, 14, '检查项总数固定为 14')
+  assert.equal(fresh.report.summary.total, 21, '检查项总数固定为 21')
   assert.equal(checkStatuses(fresh.report)['design-system'], 'pass')
 
   fs.rmSync(path.join(stylesDir, 'platform-blue'), { recursive: true, force: true })
@@ -592,7 +690,7 @@ test('脚本：风格样式新/旧路径都接受，缺失只 warn 不 fail', ()
 test('脚本：自定义模板契约页 → 跳过蓝图、校验契约文件；缺契约只 warn', () => {
   const okDir = buildContractApp('contract-ok')
   const ok = runCli(okDir)
-  assert.equal(ok.report.summary.total, 14)
+  assert.equal(ok.report.summary.total, 21)
   const okStatuses = checkStatuses(ok.report)
   assert.equal(okStatuses['design-system'], 'pass')
   assert.equal(okStatuses['page-contract'], 'pass')
@@ -615,14 +713,159 @@ test('脚本：自定义模板契约页 → 跳过蓝图、校验契约文件；
   assert.match(String(contractCheck?.hint), /只报告|不阻断/)
 })
 
-test('脚本：无设计 → empty/no-design（2 项）', () => {
+test('脚本：无设计 → empty/no-design（2 项设计 + 7 项能力 = 9 项）', () => {
   const emptyDir = appRoot('no-design')
   fs.mkdirSync(path.join(emptyDir, 'docs/design'), { recursive: true })
   const empty = runCli(emptyDir).report
   assert.equal(empty.empty, true)
   assert.equal(empty.reason, 'no-design')
   assert.equal(empty.summary.status, 'warn')
-  assert.equal(empty.checks.length, 2)
+  assert.equal(empty.checks.length, 9)
+  assert.equal(empty.summary.fail, 0, '新增能力检查不会让无设计应用 fail')
+  const ids = (empty.checks as Array<{ id: string }>).map(check => check.id)
+  for (const id of ['design-system', 'page-contract', 'app-layout', 'capabilities-doc', 'capability-assets', 'agents-blocks', 'permission-floor', 'base-cleanliness', 'e2e-harness']) {
+    assert.ok(ids.includes(id), `无设计分支应包含 ${id}：${ids.join(',')}`)
+  }
+})
+
+test('C4 能力检查：app-layout 缺布局/旧目录 → warn（pass 见完整 fixture）', () => {
+  const missing = appRoot('c4-layout-missing')
+  const missingReport = runCli(missing).report
+  assert.equal(checkStatuses(missingReport)['app-layout'], 'warn')
+  assert.match(String(checkById(missingReport, 'app-layout').evidence), /code\/backend\/pom\.xml/)
+
+  const appDir = buildPassApp('c4-layout-legacy')
+  fs.mkdirSync(path.join(appDir, 'backend'), { recursive: true })
+  fs.mkdirSync(path.join(appDir, 'frontend'), { recursive: true })
+  const legacy = runCli(appDir, ['--base', cleanBaseDir('c4-layout-base')]).report
+  assert.equal(checkStatuses(legacy)['app-layout'], 'warn')
+  assert.match(String(checkById(legacy, 'app-layout').evidence), /旧目录/)
+})
+
+test('C4 能力检查：capabilities-doc 缺文件/缺 index/多余目录 → warn；一致 pass', () => {
+  const missingDir = appRoot('c4-capdoc-missing')
+  const missing = runCli(missingDir).report
+  assert.equal(checkStatuses(missing)['capabilities-doc'], 'warn')
+  assert.match(String(checkById(missing, 'capabilities-doc').evidence), /缺少 docs\/capabilities\.json/)
+
+  const appDir = buildPassApp('c4-capdoc-index')
+  fs.rmSync(path.join(appDir, 'docs/capabilities/index.md'))
+  const noIndex = runCli(appDir, ['--base', cleanBaseDir('c4-capdoc-base')]).report
+  assert.equal(checkStatuses(noIndex)['capabilities-doc'], 'warn')
+  assert.match(String(checkById(noIndex, 'capabilities-doc').evidence), /index\.md/)
+
+  const extraDir = buildPassApp('c4-capdoc-extra')
+  write(
+    path.join(extraDir, 'docs/capabilities/ghost/_manifest.json'),
+    json({ managed: true, kind: 'capability', id: 'ghost', version: '1.0.0', packHash: 'h', files: [] })
+  )
+  const extra = runCli(extraDir, ['--base', cleanBaseDir('c4-capdoc-extra-base')]).report
+  assert.equal(checkStatuses(extra)['capabilities-doc'], 'warn')
+  assert.match(String(checkById(extra, 'capabilities-doc').evidence), /未选择的能力目录/)
+
+  const okDir = buildPassApp('c4-capdoc-ok')
+  const ok = runCli(okDir, ['--base', cleanBaseDir('c4-capdoc-ok-base')]).report
+  assert.equal(checkStatuses(ok)['capabilities-doc'], 'pass')
+})
+
+test('C4 能力检查：capability-assets hash 不一致/文件缺失/清单损坏 → warn', () => {
+  const mismatch = buildPassApp('c4-assets-hash')
+  write(path.join(mismatch, '.opencode/skills/eos-development-efficiency/SKILL.md'), '# 被修改\n')
+  const mismatchReport = runCli(mismatch, ['--base', cleanBaseDir('c4-assets-base-1')]).report
+  assert.equal(checkStatuses(mismatchReport)['capability-assets'], 'warn')
+  assert.match(String(checkById(mismatchReport, 'capability-assets').evidence), /sha256 不一致/)
+
+  const missing = buildPassApp('c4-assets-missing')
+  fs.rmSync(path.join(missing, '.opencode/skills/eos-development-efficiency/SKILL.md'))
+  const missingReport = runCli(missing, ['--base', cleanBaseDir('c4-assets-base-2')]).report
+  assert.equal(checkStatuses(missingReport)['capability-assets'], 'warn')
+  assert.match(String(checkById(missingReport, 'capability-assets').evidence), /文件缺失/)
+
+  const noManifest = buildPassApp('c4-assets-no-manifest')
+  fs.rmSync(path.join(noManifest, 'docs/capabilities/eos-dev-kit/_manifest.json'))
+  const noManifestReport = runCli(noManifest, ['--base', cleanBaseDir('c4-assets-base-4')]).report
+  assert.equal(checkStatuses(noManifestReport)['capability-assets'], 'warn')
+  assert.match(String(checkById(noManifestReport, 'capability-assets').evidence), /清单缺失/)
+
+  const broken = buildPassApp('c4-assets-broken')
+  write(path.join(broken, 'docs/capabilities/eos-dev-kit/_manifest.json'), json({ managed: true, kind: 'capability' }))
+  const brokenReport = runCli(broken, ['--base', cleanBaseDir('c4-assets-base-3')]).report
+  assert.equal(checkStatuses(brokenReport)['capability-assets'], 'warn')
+  assert.match(String(checkById(brokenReport, 'capability-assets').evidence), /清单损坏/)
+
+  const none = appRoot('c4-assets-none')
+  fs.mkdirSync(path.join(none, 'docs/design'), { recursive: true })
+  const noneReport = runCli(none).report
+  assert.equal(checkStatuses(noneReport)['capability-assets'], 'pass')
+  assert.match(String(checkById(noneReport, 'capability-assets').evidence), /未启用能力/)
+})
+
+test('C4 能力检查：agents-blocks 缺区块/缺 P0 权威 → warn', () => {
+  const appDir = buildPassApp('c4-agents-missing-block')
+  writeAgentsBlocks(appDir, ['base', 'workbench', 'capabilities'])
+  const report = runCli(appDir, ['--base', cleanBaseDir('c4-agents-base-1')]).report
+  assert.equal(checkStatuses(report)['agents-blocks'], 'warn')
+  assert.match(String(checkById(report, 'agents-blocks').evidence), /user/)
+
+  const noPriority = buildPassApp('c4-agents-no-priority')
+  fs.rmSync(path.join(noPriority, '.opencode/plugins/config/skill-priority.json'))
+  const noPriorityReport = runCli(noPriority, ['--base', cleanBaseDir('c4-agents-base-2')]).report
+  assert.equal(checkStatuses(noPriorityReport)['agents-blocks'], 'warn')
+  assert.match(String(checkById(noPriorityReport, 'agents-blocks').evidence), /skill-priority\.json/)
+})
+
+test('C4 能力检查：permission-floor 放行/缺文件 → warn', () => {
+  const appDir = buildPassApp('c4-permission')
+  writeManagedPermission(appDir, ['.opencode/skills/**'])
+  const report = runCli(appDir, ['--base', cleanBaseDir('c4-permission-base')]).report
+  assert.equal(checkStatuses(report)['permission-floor'], 'warn')
+  assert.match(String(checkById(report, 'permission-floor').evidence), /\.opencode\/skills\/\*\*/)
+
+  const missing = buildPassApp('c4-permission-missing')
+  fs.rmSync(path.join(missing, 'opencode.json'))
+  const missingReport = runCli(missing, ['--base', cleanBaseDir('c4-permission-base-2')]).report
+  assert.equal(checkStatuses(missingReport)['permission-floor'], 'warn')
+  assert.match(String(checkById(missingReport, 'permission-floor').evidence), /缺少 opencode\.json/)
+})
+
+test('C4 能力检查：base-cleanliness 未提供基座 → warn；命中业务标识/凭据 → warn（跳过 node_modules）', () => {
+  const appDir = buildPassApp('c4-base')
+  const noBase = runCli(appDir).report
+  assert.equal(checkStatuses(noBase)['base-cleanliness'], 'warn')
+  assert.match(String(checkById(noBase, 'base-cleanliness').evidence), /未提供基座目录/)
+
+  const dirty = dirtyBaseDir('dirty-base')
+  const dirtyReport = runCli(appDir, ['--base', dirty]).report
+  const dirtyCheck = checkById(dirtyReport, 'base-cleanliness')
+  assert.equal(dirtyCheck.status, 'warn')
+  assert.match(String(dirtyCheck.evidence), /MaterialFileController/)
+  assert.match(String(dirtyCheck.evidence), /192\.168\.10\.11|32 位 hex/)
+  assert.doesNotMatch(String(dirtyCheck.evidence), /node_modules/)
+
+  const missingBase = runCli(appDir, ['--base', path.join(root, 'bases', 'nope')]).report
+  assert.equal(checkStatuses(missingBase)['base-cleanliness'], 'warn')
+  assert.match(String(checkById(missingBase, 'base-cleanliness').evidence), /基座目录不存在/)
+})
+
+test('C4 能力检查：e2e-harness 缺底座 → warn；非 eos-app 基座 → pass', () => {
+  const appDir = buildPassApp('c4-e2e')
+  fs.rmSync(path.join(appDir, 'code/frontend/e2e/account-store.cjs'))
+  const report = runCli(appDir, ['--base', cleanBaseDir('c4-e2e-base')]).report
+  assert.equal(checkStatuses(report)['e2e-harness'], 'warn')
+  assert.match(String(checkById(report, 'e2e-harness').evidence), /account-store\.cjs/)
+
+  const otherBase = buildPassApp('c4-e2e-other')
+  write(
+    path.join(otherBase, 'docs/capabilities.json'),
+    json({ schemaVersion: 1, base: { id: 'spring-boot-app' }, capabilities: [] })
+  )
+  const other = runCli(otherBase, ['--base', cleanBaseDir('c4-e2e-base-2')]).report
+  assert.equal(checkStatuses(other)['e2e-harness'], 'pass')
+
+  const noSelection = buildPassApp('c4-e2e-none')
+  fs.rmSync(path.join(noSelection, 'docs/capabilities.json'))
+  const none = runCli(noSelection).report
+  assert.equal(checkStatuses(none)['e2e-harness'], 'warn')
 })
 
 test('脚本：未知参数 → exit 2；目录不存在 → exit 2', () => {
@@ -669,7 +912,7 @@ async function seedServiceDesign(appDir: string): Promise<void> {
   uiCheckFile(appDir)
   prototypesFresh(appDir)
   write(
-    path.join(appDir, 'frontend/src/views/product/ProductList.vue'),
+    path.join(appDir, 'code/frontend/src/views/product/ProductList.vue'),
     [
       '<template><BusinessListPage><pm-table v-auto-height /></BusinessListPage></template>',
       '<script setup>',
@@ -681,24 +924,24 @@ async function seedServiceDesign(appDir: string): Promise<void> {
     ].join('\n')
   )
   write(
-    path.join(appDir, 'frontend/src/views/product/ProductForm.vue'),
+    path.join(appDir, 'code/frontend/src/views/product/ProductForm.vue'),
     '<template><pm-form-dialog><FormSection /></pm-form-dialog></template>\n'
   )
   write(
-    path.join(appDir, 'frontend/src/router/index.js'),
+    path.join(appDir, 'code/frontend/src/router/index.js'),
     "const routes = [{ path: '/', name: 'a' }, { path: '/product', name: 'b' }]\nexport default routes\n"
   )
 }
 
-test('后端：正常检查返回 14 项/摘要/设计系统（规则与脚本一致）', async () => {
+test('后端：正常检查返回 21 项/摘要/设计系统（规则与脚本一致）', async () => {
   const { fidelity } = await setup()
   const appDir = await registerApp('fid-ok')
   await seedServiceDesign(appDir)
 
   const report = fidelity.runDesignFidelity('fid-ok')
   assert.equal(report.appId, 'fid-ok')
-  assert.equal(report.checks.length, 14)
-  assert.equal(report.summary.total, 14)
+  assert.equal(report.checks.length, 21)
+  assert.equal(report.summary.total, 21)
   assert.equal(report.designSystem.pack, 'afcenter-app-templates-v1')
   assert.ok(!Number.isNaN(Date.parse(report.generatedAt)))
   const statuses = Object.fromEntries(report.checks.map(check => [check.id, check.status]))
@@ -707,6 +950,15 @@ test('后端：正常检查返回 14 项/摘要/设计系统（规则与脚本�
   assert.equal(statuses['template-contract'], 'pass')
   assert.equal(statuses['ui-check'], 'pass')
   assert.equal(statuses['api-design'], 'warn')
+  // C4：scaffold 生成 code/、能力选择/受管副本、AGENTS 四区块、opencode.json 底线、e2e 底座
+  assert.equal(statuses['app-layout'], 'pass')
+  assert.equal(statuses['capabilities-doc'], 'pass')
+  assert.equal(statuses['capability-assets'], 'pass')
+  assert.equal(statuses['agents-blocks'], 'pass')
+  assert.equal(statuses['permission-floor'], 'pass')
+  assert.equal(statuses['e2e-harness'], 'pass')
+  // 基座静态扫描命中 templates/bases/eos-app/frontend/tests 的负向断言标识 → 只 warn（不改基座）
+  assert.equal(statuses['base-cleanliness'], 'warn')
   assert.equal('module' in report, false)
   assert.equal('modules' in report, false)
 })
@@ -724,7 +976,7 @@ test('后端：无应用 404 / 目录缺失 409 / 无设计 empty', async () => 
   assert.equal(empty.empty, true)
   assert.equal(empty.reason, 'no-design')
   assert.equal(empty.summary.status, 'warn')
-  assert.equal(empty.checks.length, 2)
+  assert.equal(empty.checks.length, 9, '无设计：2 项设计 + 7 项能力检查')
 
   const now = new Date().toISOString()
   db.prepare(

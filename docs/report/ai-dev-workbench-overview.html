@@ -55,7 +55,7 @@ li { margin: 3px 0; }
 <h1>AI Dev Workbench 概览（Agent-First）</h1>
 <blockquote>
 <p>版本：2026-11-23（<strong>D3 收尾 + 全量回归</strong>）。P1—P6-4 已评审；P7-1～P7-6c + P7-4b + P8-1 + P8-2 + P9 + P10 + P10b + P11 + P12 + P7-7a/b/c 已实施（待评审）；<strong>D0（去模块 + 三份设计产物 + 接口设计）设计稿已出（待评审），D1（单需求文档 + entities/pages + 去模块底座）、D2（<code>api-design.md</code> 固定模板/校验 + 设计视图接口 Tab + 开发引用）、D3（命名清理 + 全量回归 + 文档/汇报）已实施（待评审）</strong>。本文只描述<strong>当前架构</strong>；旧流程（版本、确认、变更单、交接包、U7 阶段、M7-2）已整体移除，见 §9。
-对应实现：<code>backend/</code>（Express + SQLite）、<code>frontend/</code>（Vue 3）、<code>templates/eos-app/</code>、<code>templates/afc-remote/</code>、<code>templates/design-system/</code>、<code>templates/agent/</code>。
+对应实现：<code>backend/</code>（Express + SQLite）、<code>frontend/</code>（Vue 3）、<code>templates/bases/eos-app/</code>、<code>templates/capabilities/eos-dev-kit/</code>（默认启用的 EOS 开发能力套件）、<code>templates/design-system/</code>、<code>templates/agent/</code>。
 真实 3300/4771 当前<strong>有监听</strong>（D3 只读核对：PID <strong>31532</strong> <code>node dist/index.js</code>、<strong>45096</strong> <code>opencode serve</code>，启动 <strong>2026-11-23 15:08:35/36</strong>；非本轮启停）。D1—D3 前后端均有改动，<code>backend/dist</code> <strong>16:48:07</strong>、<code>frontend/dist</code> <strong>16:44:58</strong> 已重建；但运行进程（15:08 启动）早于 dist，<strong>仍运行旧后端代码</strong>；前端 dist 已更新但新 UI 依赖新后端 API，<strong>不能只刷新，需用户执行 <code>restart.cmd</code>/<code>restart.sh</code> 后验收</strong>。库为 4 表新结构，<code>apps&gt;0</code> 正常；<strong>当前无 fail-closed</strong>（仅旧 5 表结构 + <code>apps&gt;0</code> 才触发）。</p>
 </blockquote>
 <h2>1. 一页摘要</h2>

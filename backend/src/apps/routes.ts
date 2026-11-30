@@ -42,6 +42,19 @@ import { getRequirementTemplateOrThrow } from '../requirements/templates'
 import { writePrototypePackage } from '../design/prototypes'
 import { ensureRequirementDoc, RequirementDocError } from '../requirements/doc-file'
 import { ensureWorkspaceAssets } from '../templates/distribution'
+import { capabilitySummary } from '../capabilities/routes'
+import { capabilitiesBlockText, hasCapabilitiesBlock, updateCapabilitiesFile } from '../capabilities/agents'
+import { syncAppCapabilities } from '../capabilities/install'
+import { getBasePack, listCapabilityPacks } from '../capabilities/registry'
+import {
+  DEFAULT_CAPABILITY_IDS,
+  readAppCapabilities,
+  resolveAppCapabilitySelection,
+  writeAppCapabilities,
+  writeCapabilitiesIndex,
+  writeCapabilitiesMirror
+} from '../capabilities/selection'
+import { CapabilityError } from '../capabilities/types'
 import { readArtifacts } from '../workspace/artifacts'
 import { subscribeAppEvents } from '../workspace/hub'
 
@@ -118,6 +131,43 @@ function optionalTemplateId(raw: unknown): string | undefined {
   return value || undefined
 }
 
+/** POST /apps：base 可选字符串（默认 eos-app；存在性/兼容性由能力选择解析校验） */
+function capabilityBaseFromBody(body: Record<string, unknown>): string | undefined {
+  if (body.base === undefined || body.base === null || body.base === '') return undefined
+  if (typeof body.base !== 'string') throw httpError(400, 'base 需要为字符串')
+  const value = body.base.trim()
+  return value || undefined
+}
+
+/** POST /apps：capabilities 可选字符串数组；去重、保留顺序；非法 400 */
+function capabilityIdsFromBody(body: Record<string, unknown>): string[] | undefined {
+  if (body.capabilities === undefined || body.capabilities === null) return undefined
+  if (!Array.isArray(body.capabilities)) throw httpError(400, 'capabilities 需要为字符串数组')
+  const ids: string[] = []
+  for (const item of body.capabilities) {
+    if (typeof item !== 'string' || !item.trim()) throw httpError(400, 'capabilities 只能包含非空字符串')
+    const id = item.trim()
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+/** POST /apps：config 可选对象（基座 configSchema 同名 key；值必须是字符串） */
+function configFromBody(body: Record<string, unknown>): Record<string, string> | undefined {
+  if (body.config === undefined || body.config === null) return undefined
+  if (!body.config || typeof body.config !== 'object' || Array.isArray(body.config)) {
+    throw httpError(400, 'config 需要为对象')
+  }
+  const config: Record<string, string> = {}
+  for (const [key, value] of Object.entries(body.config as Record<string, unknown>)) {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(key)) throw httpError(400, `config key 不合法：${key}`)
+    if (typeof value !== 'string') throw httpError(400, `config.${key} 需要为字符串`)
+    if (value.length > 4000) throw httpError(400, `config.${key} 过长`)
+    config[key] = value
+  }
+  return Object.keys(config).length ? config : undefined
+}
+
 function validateRequirementTemplate(requirementTemplateId: string | undefined): void {
   if (!requirementTemplateId) return
   try {
@@ -177,6 +227,9 @@ apps.post(
     // 设计系统：未传 → 默认 pack/应用类型/风格；非法 → 400（在落盘/建目录前校验）
     // 旧客户端可能仍带 prototypeTemplateId：忽略（不再有原型模板概念）
     const designSelection = resolveDesignSelection(designSelectionInputFromBody(body))
+    const base = capabilityBaseFromBody(body)
+    const capabilities = capabilityIdsFromBody(body)
+    const config = configFromBody(body)
 
     validateRequirementTemplate(requirementTemplateId)
 
@@ -189,7 +242,10 @@ apps.post(
       backendPort,
       secrets,
       requirementTemplateId: requirementTemplateId ?? null,
-      designSystem: designSelection
+      designSystem: designSelection,
+      base,
+      capabilities,
+      config
     })
     const now = nowIso()
     try {
@@ -201,8 +257,15 @@ apps.post(
            VALUES (?, ?, ?, ?, ?, 'requirements', ?, ?, ?)`
         ).run(id, name, description, id, backendPort, requirementTemplateId ?? null, now, now)
         writeDesignSelection(id, designSelection)
+        writeCapabilitiesMirror(id, scaffolded.selection)
       })()
     } catch (error) {
+      // 能力镜像由 scaffold 在事务外写入：登记失败时一并清理，避免孤儿设置
+      try {
+        db.prepare('DELETE FROM app_settings WHERE key = ?').run(`app.${id}.capabilities`)
+      } catch {
+        // 清理失败不掩盖原始错误
+      }
       removeAppDir(id)
       throw error
     }
@@ -226,6 +289,103 @@ apps.get('/:id', (req, res) => {
 apps.get('/:id/templates', (req, res) => {
   const row = appOrThrow(req.params.id)
   res.json(resolveAppTemplates(row.id))
+})
+
+// ---- 应用能力（C3b）：读取 / 增删（基座固定，不通过本接口改基座） ----
+
+/** 应用能力视图：选择文件权威（旧应用无文件 → selection:null，不迁移）+ 可用能力包 */
+apps.get('/:id/capabilities', (req, res) => {
+  const row = appOrThrow(req.params.id)
+  const selection = readAppCapabilities(appDirOf(row.id))
+  const warnings: string[] = []
+  let base: Record<string, unknown> | null = null
+  if (selection) {
+    const pack = getBasePack(selection.base.id)
+    if (pack) {
+      base = {
+        id: pack.manifest.id,
+        name: pack.manifest.name,
+        version: pack.manifest.version,
+        runtime: pack.manifest.runtime ?? '',
+        source: pack.source,
+        summary: pack.manifest.summary
+      }
+    } else {
+      warnings.push(`基座未安装：${selection.base.id}`)
+    }
+  }
+  const listed = listCapabilityPacks()
+  warnings.push(...listed.warnings)
+  const packs = listed.packs.map(capabilitySummary)
+  const capabilities = selection
+    ? selection.capabilities.map(ref => {
+        const hit = packs.find(item => item.id === ref.id)
+        if (hit) return hit
+        warnings.push(`能力包未安装：${ref.id}`)
+        return { id: ref.id, missing: true as const }
+      })
+    : []
+  res.json({
+    appId: row.id,
+    selection,
+    base,
+    capabilities,
+    packs,
+    defaults: [...DEFAULT_CAPABILITY_IDS],
+    warnings
+  })
+})
+
+/**
+ * 更新应用能力（C3b）：
+ * 1. 严格校验（未知/不兼容 400；旧应用无选择文件 400，不自动迁移）；
+ * 2. 先同步受管副本（冲突/失败时不改选择文件）；
+ * 3. 写选择文件 + index + `app_settings` 镜像 + AGENTS capabilities 区块。
+ * 只动受管副本；业务代码引用需 agent 清理（warning 明示）。
+ */
+apps.patch('/:id/capabilities', (req, res, next) => {
+  try {
+    const row = appOrThrow(req.params.id)
+    const appDir = appDirOf(row.id)
+    const current = readAppCapabilities(appDir)
+    if (!current) throw httpError(400, '旧应用未登记能力选择，请新建应用（本接口不自动迁移）')
+    const body = (req.body ?? {}) as Record<string, unknown>
+    if (!Array.isArray(body.capabilities)) throw httpError(400, 'capabilities 需要为字符串数组')
+
+    let selection
+    try {
+      selection = resolveAppCapabilitySelection({ base: current.base.id, capabilities: body.capabilities })
+    } catch (error) {
+      if (error instanceof CapabilityError) throw error
+      throw httpError(400, error instanceof Error ? error.message : String(error))
+    }
+    const removed = current.capabilities
+      .map(ref => ref.id)
+      .filter(id => !selection.capabilities.some(ref => ref.id === id))
+
+    // 先同步受管副本：目标冲突/失败时保留原选择文件（不做半切换）
+    const synced = syncAppCapabilities(appDir, selection)
+    const warnings = [...synced.warnings]
+
+    writeAppCapabilities(appDir, selection)
+    writeCapabilitiesIndex(appDir, selection)
+    try {
+      writeCapabilitiesMirror(row.id, selection)
+    } catch (error) {
+      warnings.push(`能力镜像写入失败（文件仍是权威）：${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (hasCapabilitiesBlock(appDir)) {
+      updateCapabilitiesFile(appDir, capabilitiesBlockText(selection))
+    } else {
+      warnings.push('AGENTS.md 未找到 capabilities 受管区块，未更新（旧应用不迁移）')
+    }
+    if (removed.length && !warnings.some(item => item.includes('已移除能力'))) {
+      warnings.push(`已移除能力：${removed.join('、')}（代码中的能力引用需 agent 清理）`)
+    }
+    res.json({ selection, warnings, installed: synced.installed })
+  } catch (error) {
+    next(error)
+  }
 })
 
 /** 应用级设计系统：pack/应用类型/风格 + 页面库 */

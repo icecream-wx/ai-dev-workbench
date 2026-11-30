@@ -44,6 +44,15 @@
         <RgChip :tone="statusTone" data-testid="dev-status">{{ statusLabel }}</RgChip>
         <RgButton size="sm" :disabled="actionBusy !== ''" @click="newSession">新会话</RgButton>
         <RgButton
+          size="sm"
+          :aria-pressed="showReasoningText"
+          data-testid="dev-reasoning-toggle"
+          :title="showReasoningText ? '隐藏模型思考原文' : '显示模型思考原文（默认隐藏）'"
+          @click="showReasoningText = !showReasoningText"
+        >
+          {{ showReasoningText ? '隐藏思考' : '显示思考' }}
+        </RgButton>
+        <RgButton
           variant="ghost"
           size="sm"
           icon-only
@@ -184,9 +193,13 @@
                   <div v-if="entry.kind === 'user'" class="user-message">
                     <pre>{{ entry.message?.text }}</pre>
                   </div>
-                  <div v-else-if="entry.kind === 'assistant'" class="assistant-message">
-                    <details v-if="showReasoning(entry.message)" class="rg-reasoning" open data-testid="dev-reasoning">
-                      <summary>思考</summary>
+                  <div
+                    v-else-if="entry.kind === 'assistant' && (entry.message?.text || (showReasoningText && showReasoning(entry.message)))"
+                    class="assistant-message"
+                  >
+                    <details v-if="showReasoningText && showReasoning(entry.message)" class="rg-reasoning" data-testid="dev-reasoning">
+                      <summary>思考（模型原文）</summary>
+                      <p class="reasoning-hint">模型原文可能为英文，最终输出以中文为准。</p>
                       <pre>{{ entry.message.reasoning }}</pre>
                     </details>
                     <pre v-if="entry.message?.text">{{ entry.message.text }}</pre>
@@ -262,130 +275,208 @@
       </main>
 
       <aside class="dev-side">
-        <section data-testid="dev-design-ref">
-          <h3>设计参考</h3>
-          <p v-if="designHint" class="muted warn" data-testid="dev-design-hint">{{ designHint }}</p>
-          <dl>
-            <div><dt>应用类型</dt><dd :title="designRef.applicationTypeName">{{ designRef.applicationTypeName || '—' }}</dd></div>
-            <div><dt>视觉风格</dt><dd :title="designRef.styleName">{{ designRef.styleName || '—' }}</dd></div>
-            <div><dt>页面库</dt><dd>{{ designRef.pageCount }} 页</dd></div>
-            <div><dt>Epic</dt><dd data-testid="dev-epic-count">{{ designCounts?.epicCount ?? 0 }} 个</dd></div>
-            <div><dt>页面集 / 页面</dt><dd data-testid="dev-pageset-count">{{ designCounts?.pageSetCount ?? 0 }} / {{ designCounts?.pageCount ?? 0 }}</dd></div>
-            <div><dt>实体</dt><dd data-testid="dev-entity-count">{{ designCounts?.entityCount ?? 0 }} 个</dd></div>
-            <div><dt>接口设计</dt><dd data-testid="dev-api-count">{{ designCounts?.apiInterfaceCount ?? 0 }} 个接口{{ designCounts?.apiExists ? '' : '（未生成）' }}</dd></div>
-            <div>
-              <dt>ui-check</dt>
-              <dd
-                :class="['ui-check', uiCheckTone(uiCheckStatus)]"
-                title="docs/design/ui-check.md"
-                data-testid="dev-ui-check-status"
-              >
-                {{ uiCheckLabel(uiCheckStatus) }}
-              </dd>
-            </div>
-            <div><dt>蓝图根</dt><dd class="mono" :title="designRef.blueprintRoot">{{ designRef.blueprintRoot }}</dd></div>
-          </dl>
-          <p v-if="uiCheckFlowPending" class="muted warn" data-testid="dev-ui-check-pending">
-            {{ uiCheckHint(uiCheckStatus) }}
-          </p>
-          <p class="muted">软门禁：先填 ui-check 对照表再写代码；未填不阻断，只标记流程未完成。</p>
-          <div class="side-actions">
-            <RgButton
-              size="sm"
-              data-testid="dev-design-view"
-              @click="openDesignView"
-            >查看设计</RgButton>
-            <RgButton
-              size="sm"
-              data-testid="dev-fidelity-check"
-              :disabled="fidelityBusy"
-              :loading="fidelityBusy"
-              @click="runFidelityCheck"
+        <section :class="['dev-info-card', { collapsed: !infoOpen }]" data-testid="dev-info-card">
+          <header class="info-head">
+            <h3>开发信息</h3>
+            <RgChip class="info-chip" :tone="statusTone" :dot="true" data-testid="dev-info-summary">{{ infoSummary }}</RgChip>
+            <button
+              type="button"
+              class="info-toggle"
+              data-testid="dev-info-toggle"
+              :aria-expanded="infoOpen"
+              :aria-label="infoOpen ? '收起开发信息' : '展开开发信息'"
+              @click="toggleInfo"
             >
-              {{ fidelityBusy ? '检查中…' : '检查一致性' }}
-            </RgButton>
-            <RgButton size="sm" data-testid="dev-open-templates" @click="openDesignTemplates">打开模板中心</RgButton>
+              <span :class="['info-chevron', { open: infoOpen }]" aria-hidden="true">▾</span>
+            </button>
+          </header>
+          <div v-if="infoOpen" class="info-rows">
+            <button
+              v-for="row in infoRows"
+              :key="row.key"
+              type="button"
+              :class="['info-row', { active: activeInfoRow === row.key }]"
+              :data-testid="`dev-info-row-${row.key}`"
+              aria-haspopup="dialog"
+              :aria-expanded="activeInfoRow === row.key"
+              :title="row.title"
+              @click="toggleInfoRow(row.key)"
+            >
+              <span :class="['info-dot', row.tone]" aria-hidden="true" />
+              <span class="info-row-title">{{ row.label }}</span>
+              <span class="info-row-summary">{{ row.summary }}</span>
+              <span class="info-row-chevron" aria-hidden="true">›</span>
+            </button>
           </div>
-          <p class="muted">只读静态检查（应用级 14 项）：PageTemplates/pm-*/表单/列表/样式/ui-check/PNG stale/接口设计；不阻断、不改代码。</p>
-          <p v-if="fidelityError" class="muted warn" data-testid="dev-fidelity-error">{{ fidelityError }}</p>
-          <section v-if="fidelityReport" class="fidelity-report" data-testid="dev-fidelity-report">
-            <div class="fidelity-head">
-              <span :class="['fidelity-status', fidelityTone]" data-testid="dev-fidelity-status">{{ fidelityLabel }}</span>
-              <span class="muted" data-testid="dev-fidelity-summary">{{ fidelitySummary }}</span>
-            </div>
-            <p class="muted" data-testid="dev-fidelity-meta">
-              {{ fidelityScope }} · {{ formatTime(fidelityReport.generatedAt) }}
-            </p>
-            <StatePanel
-              v-if="fidelityReport.empty"
-              variant="empty"
-              test-id="dev-fidelity-empty"
-              title="暂无可检查内容"
-              :description="fidelityEmpty"
-              class="fidelity-state"
-              compact
-            />
-            <ul v-else class="fidelity-checks">
-              <li
-                v-for="check in fidelityReport.checks"
-                :key="check.id"
-                :class="['fidelity-item', check.status]"
-                :data-testid="`dev-fidelity-check-${check.id}`"
-              >
-                <div class="fidelity-item-head">
-                  <span :class="['fidelity-badge', fidelityStatusTone(check.status)]">{{ fidelityCheckLabel(check.status) }}</span>
-                  <strong>{{ check.label }}</strong>
-                </div>
-                <p>{{ check.evidence }}</p>
-                <p v-if="check.hint" class="fidelity-hint">建议：{{ check.hint }}</p>
-              </li>
-            </ul>
-            <p class="muted">只读报告：不会自动修改代码；失败/警告请按建议处理。</p>
-          </section>
-        </section>
-
-        <section>
-          <h3>会话</h3>
-          <dl>
-            <div><dt>标题</dt><dd :title="headerTitle">{{ headerTitle }}</dd></div>
-            <div><dt>状态</dt><dd>{{ readOnly ? `只读 · ${sessionStatusLabel(session?.status ?? '')}` : statusLabel }}</dd></div>
-            <div><dt>视图</dt><dd>开发</dd></div>
-            <div><dt>模型</dt><dd class="mono" :title="modelLabel">{{ modelLabel }}</dd></div>
-            <div><dt>开始</dt><dd>{{ session ? formatTime(session.createdAt) : '—' }}</dd></div>
-            <div><dt>耗时</dt><dd>{{ formatElapsed(state?.elapsedMs) }}</dd></div>
-            <div><dt>消息</dt><dd>{{ state?.stats.messageCount ?? 0 }}</dd></div>
-            <div><dt>工具</dt><dd>{{ state?.stats.toolTotal ?? 0 }}（失败 {{ state?.stats.failedTools ?? 0 }}）</dd></div>
-            <div><dt>上下文</dt><dd :class="['ctx-detail', contextInfo.level]" data-testid="context-detail">{{ contextInfo.detail }}</dd></div>
-            <div><dt>Token</dt><dd>{{ tokenLabel }}</dd></div>
-          </dl>
-          <div class="side-actions">
-            <RgButton size="sm" :disabled="refreshing" :loading="refreshing" @click="refresh(false)">刷新</RgButton>
-            <RgButton v-if="session && !readOnly" size="sm" :disabled="actionBusy !== ''" @click="newSession">新会话</RgButton>
-          </div>
-        </section>
-
-        <section>
-          <h3>文件变化</h3>
-          <p v-if="!changedFiles.length" class="muted">Agent 写入文件后会出现在这里。</p>
-          <ul v-else class="file-list" data-testid="dev-file-changes">
-            <li v-for="file in changedFiles" :key="file.path">
-              <code>{{ file.path }}</code>
-              <span>{{ file.mode }}</span>
-            </li>
-          </ul>
-        </section>
-
-        <section>
-          <h3>工作区</h3>
-          <p class="muted">
-            需求：<code>docs/requirements/</code><br />
-            设计：<code>docs/design/</code><br />
-            约定：<code>AGENTS.md</code>
-          </p>
-          <p class="muted">产物以文件为准；agent 修改后需求/设计视图会自动刷新。</p>
         </section>
       </aside>
     </div>
+
+    <Teleport to="body">
+      <div v-if="activeInfoRow" class="dev-info-layer">
+        <div v-if="narrow" class="dev-info-mask" data-testid="dev-info-mask" @click="closeInfoPanel" />
+        <section
+          ref="infoPanelRef"
+          :class="['dev-info-panel', { drawer: narrow, 'aside-closed': !asideOpen }]"
+          data-testid="dev-info-panel"
+          role="dialog"
+          aria-modal="false"
+          :aria-label="infoPanelTitle"
+        >
+          <header class="info-panel-head">
+            <div class="info-panel-title">
+              <strong>{{ infoPanelTitle }}</strong>
+              <span class="info-panel-meta">{{ infoPanelMeta }}</span>
+            </div>
+            <div class="info-panel-actions">
+              <template v-if="activeInfoRow === 'sessions'">
+                <RgButton
+                  size="sm"
+                  :disabled="refreshing"
+                  :loading="refreshing"
+                  data-testid="dev-info-panel-refresh-sessions"
+                  @click="refresh(false)"
+                >刷新</RgButton>
+                <RgButton v-if="session && !readOnly" size="sm" :disabled="actionBusy !== ''" @click="newSession">新会话</RgButton>
+              </template>
+              <RgButton
+                v-else-if="activeInfoRow === 'files'"
+                size="sm"
+                :disabled="refreshing"
+                :loading="refreshing"
+                data-testid="dev-info-panel-refresh"
+                @click="refresh(false)"
+              >刷新</RgButton>
+              <button
+                type="button"
+                class="info-panel-close"
+                data-testid="dev-info-panel-close"
+                aria-label="关闭详情"
+                @click="closeInfoPanel"
+              >×</button>
+            </div>
+          </header>
+          <div class="info-panel-body">
+            <template v-if="activeInfoRow === 'design'">
+              <div data-testid="dev-design-ref">
+                <p v-if="designHint" class="muted warn" data-testid="dev-design-hint">{{ designHint }}</p>
+                <dl>
+                  <div><dt>应用类型</dt><dd :title="designRef.applicationTypeName">{{ designRef.applicationTypeName || '—' }}</dd></div>
+                  <div><dt>视觉风格</dt><dd :title="designRef.styleName">{{ designRef.styleName || '—' }}</dd></div>
+                  <div><dt>页面库</dt><dd>{{ designRef.pageCount }} 页</dd></div>
+                  <div><dt>Epic</dt><dd data-testid="dev-epic-count">{{ designCounts?.epicCount ?? 0 }} 个</dd></div>
+                  <div><dt>页面集 / 页面</dt><dd data-testid="dev-pageset-count">{{ designCounts?.pageSetCount ?? 0 }} / {{ designCounts?.pageCount ?? 0 }}</dd></div>
+                  <div><dt>实体</dt><dd data-testid="dev-entity-count">{{ designCounts?.entityCount ?? 0 }} 个</dd></div>
+                  <div><dt>接口设计</dt><dd data-testid="dev-api-count">{{ designCounts?.apiInterfaceCount ?? 0 }} 个接口{{ designCounts?.apiExists ? '' : '（未生成）' }}</dd></div>
+                  <div>
+                    <dt>ui-check</dt>
+                    <dd
+                      :class="['ui-check', uiCheckTone(uiCheckStatus)]"
+                      title="docs/design/ui-check.md"
+                      data-testid="dev-ui-check-status"
+                    >
+                      {{ uiCheckLabel(uiCheckStatus) }}
+                    </dd>
+                  </div>
+                  <div><dt>蓝图根</dt><dd class="mono" :title="designRef.blueprintRoot">{{ designRef.blueprintRoot }}</dd></div>
+                </dl>
+                <p v-if="uiCheckFlowPending" class="muted warn" data-testid="dev-ui-check-pending">
+                  {{ uiCheckHint(uiCheckStatus) }}
+                </p>
+                <p class="muted">软门禁：先填 ui-check 对照表再写代码；未填不阻断，只标记流程未完成。</p>
+                <div class="side-actions">
+                  <RgButton size="sm" data-testid="dev-design-view" @click="openDesignView">查看设计</RgButton>
+                  <RgButton
+                    size="sm"
+                    data-testid="dev-fidelity-check"
+                    :disabled="fidelityBusy"
+                    :loading="fidelityBusy"
+                    @click="runFidelityCheck"
+                  >
+                    {{ fidelityBusy ? '检查中…' : '检查一致性' }}
+                  </RgButton>
+                  <RgButton size="sm" data-testid="dev-open-templates" @click="openDesignTemplates">打开模板中心</RgButton>
+                </div>
+                <p class="muted">只读静态检查（应用级 21 项）：设计一致性 14 项 + 能力/平台 7 项（目录/能力资产/AGENTS/权限/基座/e2e）；不阻断、不改代码。</p>
+                <p v-if="fidelityError" class="muted warn" data-testid="dev-fidelity-error">{{ fidelityError }}</p>
+                <section v-if="fidelityReport" class="fidelity-report" data-testid="dev-fidelity-report">
+                  <div class="fidelity-head">
+                    <span :class="['fidelity-status', fidelityTone]" data-testid="dev-fidelity-status">{{ fidelityLabel }}</span>
+                    <span class="muted" data-testid="dev-fidelity-summary">{{ fidelitySummary }}</span>
+                  </div>
+                  <p class="muted" data-testid="dev-fidelity-meta">
+                    {{ fidelityScope }} · {{ formatTime(fidelityReport.generatedAt) }}
+                  </p>
+                  <StatePanel
+                    v-if="fidelityReport.empty"
+                    variant="empty"
+                    test-id="dev-fidelity-empty"
+                    title="暂无可检查内容"
+                    :description="fidelityEmpty"
+                    class="fidelity-state"
+                    compact
+                  />
+                  <ul v-else class="fidelity-checks">
+                    <li
+                      v-for="check in fidelityReport.checks"
+                      :key="check.id"
+                      :class="['fidelity-item', check.status]"
+                      :data-testid="`dev-fidelity-check-${check.id}`"
+                    >
+                      <div class="fidelity-item-head">
+                        <span :class="['fidelity-badge', fidelityStatusTone(check.status)]">{{ fidelityCheckLabel(check.status) }}</span>
+                        <strong>{{ check.label }}</strong>
+                      </div>
+                      <p>{{ check.evidence }}</p>
+                      <p v-if="check.hint" class="fidelity-hint">建议：{{ check.hint }}</p>
+                    </li>
+                  </ul>
+                  <p class="muted">只读报告：不会自动修改代码；失败/警告请按建议处理。</p>
+                </section>
+              </div>
+            </template>
+            <template v-else-if="activeInfoRow === 'sessions'">
+              <dl>
+                <div><dt>标题</dt><dd :title="headerTitle">{{ headerTitle }}</dd></div>
+                <div><dt>状态</dt><dd>{{ readOnly ? `只读 · ${sessionStatusLabel(session?.status ?? '')}` : statusLabel }}</dd></div>
+                <div><dt>视图</dt><dd>开发</dd></div>
+                <div><dt>模型</dt><dd class="mono" :title="modelLabel">{{ modelLabel }}</dd></div>
+                <div><dt>开始</dt><dd>{{ session ? formatTime(session.createdAt) : '—' }}</dd></div>
+                <div><dt>耗时</dt><dd>{{ formatElapsed(state?.elapsedMs) }}</dd></div>
+                <div><dt>消息</dt><dd>{{ state?.stats.messageCount ?? 0 }}</dd></div>
+                <div><dt>工具</dt><dd>{{ state?.stats.toolTotal ?? 0 }}（失败 {{ state?.stats.failedTools ?? 0 }}）</dd></div>
+                <div><dt>上下文</dt><dd :class="['ctx-detail', contextInfo.level]" data-testid="context-detail">{{ contextInfo.detail }}</dd></div>
+                <div><dt>Token</dt><dd>{{ tokenLabel }}</dd></div>
+              </dl>
+            </template>
+            <template v-else-if="activeInfoRow === 'files'">
+              <p class="muted">按路径聚合；同路径多次修改累加行数。写入类工具无 diff 时行数记 0。</p>
+              <p v-if="changedFileSummary.truncated" class="muted warn">
+                仅显示最近 {{ CHANGED_FILE_LIMIT }} 个文件（共 {{ changedFileSummary.total }} 个）。
+              </p>
+              <ul v-if="changedFileSummary.shown.length" class="file-list" data-testid="dev-file-changes">
+                <li v-for="file in changedFileSummary.shown" :key="file.path">
+                  <code class="file-path">{{ file.path }}</code>
+                  <span class="file-line-meta">
+                    <span class="file-mode">{{ file.mode }}</span>
+                    <span v-if="fileDeltaLabel(file)" class="file-delta">{{ fileDeltaLabel(file) }}</span>
+                  </span>
+                </li>
+              </ul>
+              <p v-else class="muted" data-testid="dev-file-empty">无变化：Agent 写入文件后会出现在这里。</p>
+            </template>
+            <template v-else>
+              <p class="muted">
+                需求：<code>docs/requirements/</code><br />
+                设计：<code>docs/design/</code><br />
+                约定：<code>AGENTS.md</code>
+              </p>
+              <p class="muted">产物以文件为准；agent 修改后需求/设计视图会自动刷新。</p>
+            </template>
+          </div>
+        </section>
+      </div>
+    </Teleport>
     <DesignTemplateCenter v-model="designCenterOpen" mode="browse" :selection="designCenterSelection" />
   </div>
 </template>
@@ -435,6 +526,13 @@ import {
   uiCheckLabel,
   uiCheckTone
 } from './design-ref.js'
+import {
+  CHANGED_FILE_LIMIT,
+  aggregateChangedFiles,
+  changedFilesSummaryLabel,
+  fileDeltaLabel,
+  summarizeChangedFiles
+} from './dev-files.js'
 import { contextDetail, contextHint, contextLabel, contextNeedsCompact, contextTitle } from './dev-health.js'
 import { displayTitle as sessionDisplayTitle, sessionStatusLabel } from './session-labels.js'
 import { nextPending, pendingLabel, pendingTestId, shouldShowReasoning } from '../workbench/chat-status.js'
@@ -473,6 +571,13 @@ const composer = ref('')
 const pending = ref<ReturnType<typeof nextPending>>(null)
 let assistantBaseline = 0
 const startPrompt = ref('')
+/** 模型思考原文默认隐藏（不持久化，每次进入默认关闭） */
+const showReasoningText = ref(false)
+/** 右侧「开发信息」单卡（D2：默认展开、不持久化），详情浮层一次只开一个 */
+type InfoRowKey = 'design' | 'sessions' | 'files' | 'workspace'
+const infoOpen = ref(true)
+const activeInfoRow = ref<'' | InfoRowKey>('')
+const infoPanelRef = ref<HTMLElement | null>(null)
 const connectionState = ref<ConnectionState>('closed')
 const hasNew = ref(false)
 const scroller = ref<HTMLElement | null>(null)
@@ -657,17 +762,97 @@ const entries = computed<TimelineEntry[]>(() => {
   return out
 })
 
-const changedFiles = computed(() => {
-  const files = new Map<string, string>()
-  for (const step of state.value?.steps ?? []) {
-    for (const item of step.items) {
-      if (item.diff?.path) files.set(item.diff.path, item.diff.mode === 'create' ? '新建' : '修改')
-      else if (['write', 'edit', 'patch', 'multiedit', 'apply_patch'].includes(item.name) && item.target)
-        files.set(item.target, '写入')
-    }
-  }
-  return [...files].slice(-30).map(([path, mode]) => ({ path, mode }))
+const changedFileSummary = computed(() => summarizeChangedFiles(aggregateChangedFiles(state.value?.steps ?? [])))
+
+const designRowSummary = computed(() => {
+  const info = designCountsInfo.value
+  if (!info || (!info.pageSetCount && !info.pageCount)) return '未生成'
+  return `${info.pageSetCount} 页面集 · ${info.pageCount} 页`
 })
+const designRowTitle = computed(() => {
+  const info = designCountsInfo.value
+  if (!info) return '设计产物（应用级）'
+  return `${designRowSummary.value} · 实体 ${info.entityCount} · 接口 ${info.apiInterfaceCount} · ui-check ${uiCheckLabel(info.uiCheckStatus)}`
+})
+const sessionRowSummary = computed(() => {
+  if (!session.value) return '未开始'
+  const prefix = readOnly.value ? '只读' : statusLabel.value
+  return `${prefix} · ${state.value?.stats.messageCount ?? 0} 消息 · ${state.value?.stats.toolTotal ?? 0} 工具`
+})
+const infoSummary = computed(
+  () => `${readOnly.value ? '只读' : statusLabel.value} · ${changedFileSummary.value.total} 文件`
+)
+const infoRows = computed(() => [
+  {
+    key: 'design' as InfoRowKey,
+    label: '设计参考',
+    summary: designRowSummary.value,
+    tone: uiCheckTone(uiCheckStatus.value) === 'muted' ? 'neutral' : uiCheckTone(uiCheckStatus.value),
+    title: designRowTitle.value
+  },
+  {
+    key: 'sessions' as InfoRowKey,
+    label: '会话',
+    summary: sessionRowSummary.value,
+    tone: statusTone.value,
+    title: sessionRowSummary.value
+  },
+  {
+    key: 'files' as InfoRowKey,
+    label: '文件变化',
+    summary: changedFilesSummaryLabel(changedFileSummary.value),
+    tone: 'neutral',
+    title: changedFileSummary.value.truncated
+      ? `${changedFilesSummaryLabel(changedFileSummary.value)}（仅显示最近 ${CHANGED_FILE_LIMIT} 个）`
+      : changedFilesSummaryLabel(changedFileSummary.value)
+  },
+  {
+    key: 'workspace' as InfoRowKey,
+    label: '工作区',
+    summary: 'docs/ · AGENTS.md',
+    tone: 'neutral',
+    title: '产物：docs/requirements/、docs/design/、AGENTS.md'
+  }
+])
+const infoPanelTitle = computed(() => {
+  if (activeInfoRow.value === 'design') return '设计参考'
+  if (activeInfoRow.value === 'sessions') return '会话'
+  if (activeInfoRow.value === 'files') return '文件变化'
+  return '工作区'
+})
+const infoPanelMeta = computed(() => {
+  if (activeInfoRow.value === 'design') return designRowSummary.value
+  if (activeInfoRow.value === 'sessions') return readOnly.value ? '只读' : statusLabel.value
+  if (activeInfoRow.value === 'files') {
+    const summary = changedFileSummary.value
+    const base = changedFilesSummaryLabel(summary)
+    return summary.truncated ? `${base} · 仅显示最近 ${CHANGED_FILE_LIMIT}` : base
+  }
+  return 'docs/ · AGENTS.md'
+})
+
+function toggleInfo(): void {
+  infoOpen.value = !infoOpen.value
+  if (!infoOpen.value) closeInfoPanel()
+}
+
+function toggleInfoRow(key: InfoRowKey): void {
+  activeInfoRow.value = activeInfoRow.value === key ? '' : key
+}
+
+function closeInfoPanel(): void {
+  activeInfoRow.value = ''
+}
+
+function onDocumentPointerDown(event: PointerEvent): void {
+  if (!activeInfoRow.value) return
+  const target = event.target as Element | null
+  if (!target || typeof target.closest !== 'function') return
+  if (target.closest('[data-testid=dev-info-panel]')) return
+  if (target.closest('[data-testid=dev-info-card]')) return
+  if (target.closest('[data-testid^=dev-info-row-]')) return
+  closeInfoPanel()
+}
 
 function applyData(next: DevStateResponse, preserveComposer = true): void {
   const previousSessionId = data.value?.session?.opencodeSessionId
@@ -838,6 +1023,7 @@ async function newSession(): Promise<void> {
   } catch {
     return
   }
+  closeInfoPanel()
   actionBusy.value = 'start'
   error.value = ''
   applyPending({ type: 'reset' })
@@ -863,15 +1049,23 @@ async function newSession(): Promise<void> {
 
 function toggleSidebar(): void {
   sidebarOpen.value = !sidebarOpen.value
-  if (sidebarOpen.value && narrow.value) asideOpen.value = false
+  if (sidebarOpen.value && narrow.value) {
+    asideOpen.value = false
+    closeInfoPanel()
+  }
 }
 
 function toggleAside(): void {
   asideOpen.value = !asideOpen.value
-  if (asideOpen.value && narrow.value) sidebarOpen.value = false
+  if (!asideOpen.value) closeInfoPanel()
+  if (asideOpen.value && narrow.value) {
+    sidebarOpen.value = false
+    closeInfoPanel()
+  }
 }
 
 function closePanes(): void {
+  closeInfoPanel()
   if (!narrow.value) return
   sidebarOpen.value = false
   asideOpen.value = false
@@ -881,12 +1075,18 @@ function syncPaneLayout(): void {
   const isNarrow = window.innerWidth <= 1024
   if (isNarrow === narrow.value) return
   narrow.value = isNarrow
+  closeInfoPanel()
   sidebarOpen.value = !isNarrow
   asideOpen.value = !isNarrow
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closePanes()
+  if (event.key !== 'Escape') return
+  if (activeInfoRow.value) {
+    closeInfoPanel()
+    return
+  }
+  closePanes()
 }
 
 async function selectSession(item: DevSessionListItem): Promise<void> {
@@ -895,6 +1095,7 @@ async function selectSession(item: DevSessionListItem): Promise<void> {
     ElMessage.warning('该会话已失效，请新建会话')
     return
   }
+  closeInfoPanel()
   actionBusy.value = 'switch'
   applyPending({ type: 'reset' })
   try {
@@ -953,6 +1154,7 @@ async function archiveSession(item: DevSessionListItem): Promise<void> {
   } catch {
     return
   }
+  closeInfoPanel()
   actionBusy.value = 'archive'
   try {
     const wasSelected = selectedSessionId.value === item.id
@@ -985,6 +1187,7 @@ async function restoreSession(item: DevSessionListItem): Promise<void> {
   } catch {
     return
   }
+  closeInfoPanel()
   actionBusy.value = 'activate'
   try {
     connection?.close()
@@ -1194,6 +1397,8 @@ watch(
     fidelityReport.value = null
     fidelityError.value = ''
     fidelityBusy.value = false
+    infoOpen.value = true
+    closeInfoPanel()
     void refresh(false).then(() => loadDesignRef())
   }
 )
@@ -1204,6 +1409,7 @@ onMounted(async () => {
   syncPaneLayout()
   window.addEventListener('resize', syncPaneLayout)
   window.addEventListener('keydown', onKeydown)
+  document.addEventListener('pointerdown', onDocumentPointerDown)
   await refresh(false)
   await loadDesignRef()
   pollTimer = setInterval(() => {
@@ -1220,6 +1426,7 @@ onUnmounted(() => {
   pollTimer = null
   window.removeEventListener('resize', syncPaneLayout)
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
 })
 </script>
 
@@ -1334,37 +1541,160 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 12px;
 }
-.dev-side > section {
+.dev-info-card {
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 16px 8px;
   background: var(--rg-surface);
   border: 1px solid var(--rg-border);
   border-radius: 12px;
   box-shadow: var(--rg-shadow-1);
 }
+.dev-info-card.collapsed {
+  padding: 9px 12px;
+}
+.info-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.info-chip {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+}
+.info-toggle {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rg-text-3);
+  cursor: pointer;
+}
+.info-toggle:hover,
+.info-toggle:focus-visible {
+  background: var(--rg-fill-2);
+  color: var(--rg-text-2);
+}
+.info-toggle:focus-visible {
+  outline: 2px solid var(--rg-focus-ring);
+  outline-offset: 1px;
+}
+.info-chevron {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.info-chevron.open {
+  transform: rotate(180deg);
+}
+.info-rows {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.info-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 4px;
+  border: none;
+  border-top: 1px solid var(--rg-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rg-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.info-row:first-child {
+  border-top-color: transparent;
+}
+.info-row:hover,
+.info-row:focus-visible,
+.info-row.active {
+  background: var(--rg-fill-2);
+}
+.info-row:focus-visible {
+  outline: 2px solid var(--rg-focus-ring);
+  outline-offset: 1px;
+}
+.info-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rg-border-strong);
+}
+.info-dot.ai {
+  background: var(--rg-ai);
+}
+.info-dot.ok {
+  background: var(--rg-ok);
+}
+.info-dot.warn {
+  background: var(--rg-warn);
+}
+.info-dot.danger {
+  background: var(--rg-danger);
+}
+.info-row-title {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rg-text-2);
+}
+.info-row-summary {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--rg-text-3);
+}
+.info-row-chevron {
+  flex-shrink: 0;
+  color: var(--rg-text-3);
+  font-size: 14px;
+  line-height: 1;
+}
 .dev-side h3 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--rg-text-2);
 }
-.dev-side dl {
+.dev-side dl,
+.info-panel-body dl {
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.dev-side dl > div {
+.dev-side dl > div,
+.info-panel-body dl > div {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
 }
-.dev-side dt {
+.dev-side dt,
+.info-panel-body dt {
   color: var(--rg-text-3);
   flex-shrink: 0;
 }
-.dev-side dd {
+.dev-side dd,
+.info-panel-body dd {
   margin: 0;
   text-align: right;
   color: var(--rg-text);
@@ -1373,9 +1703,117 @@ onUnmounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dev-side dd.mono {
+.dev-side dd.mono,
+.info-panel-body dd.mono {
   font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
   font-size: 11px;
+}
+.dev-info-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.dev-info-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.32);
+  pointer-events: auto;
+}
+.dev-info-panel {
+  pointer-events: auto;
+  position: fixed;
+  top: 60px;
+  /* 桌面：贴在右侧信息卡左边（280px 栏 + 间距），避免遮挡类目行导致无法切换 */
+  right: calc(280px + 12px);
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  background: var(--rg-surface);
+  border: 1px solid var(--rg-border);
+  border-radius: 14px;
+  box-shadow: var(--rg-shadow-2);
+  overflow: hidden;
+  z-index: 61;
+}
+.dev-info-panel.aside-closed {
+  right: 12px;
+}
+.dev-info-panel.drawer {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  max-height: none;
+  border-radius: 0;
+  border-top: none;
+  border-bottom: none;
+}
+.info-panel-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--rg-border);
+}
+.info-panel-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.info-panel-title strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rg-text);
+}
+.info-panel-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--rg-text-3);
+}
+.info-panel-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.info-panel-close {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rg-text-3);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.info-panel-close:hover,
+.info-panel-close:focus-visible {
+  background: var(--rg-fill-2);
+  color: var(--rg-text);
+}
+.info-panel-close:focus-visible {
+  outline: 2px solid var(--rg-focus-ring);
+  outline-offset: 1px;
+}
+.info-panel-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 16px;
+}
+.info-panel-body .muted:first-child {
+  margin-bottom: 8px;
 }
 .ctx-detail.warn {
   color: var(--rg-warn);
@@ -1484,20 +1922,53 @@ onUnmounted(() => {
 .file-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 2px 0 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
+  /* 详情面板内固定可视高度（约 7 行）+ 稳定滚动条；文件再多也不无限拉长 */
+  max-height: 236px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .file-list li {
+  flex-shrink: 0;
+  min-height: 30px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--rg-border);
 }
-.file-list code {
+.file-list li:last-child {
+  border-bottom: none;
+}
+.file-list code.file-path {
+  min-width: 0;
   word-break: break-all;
   color: var(--rg-text-2);
+  background: transparent;
+  padding: 0;
+}
+.file-line-meta {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--rg-text-3);
+}
+.file-mode {
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--rg-fill-2);
+}
+.file-delta {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  color: var(--rg-text-2);
+  white-space: nowrap;
 }
 .timeline {
   min-width: 0;
@@ -1688,6 +2159,11 @@ onUnmounted(() => {
   font-size: 13.5px;
   line-height: 1.7;
   color: var(--rg-text);
+}
+.reasoning-hint {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--rg-text-3);
 }
 .timeline-notice {
   display: flex;

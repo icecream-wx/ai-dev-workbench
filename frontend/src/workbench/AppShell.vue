@@ -34,6 +34,16 @@
 
       <div class="bar-actions">
         <RgChip
+          v-if="app && appCapabilityChip"
+          tone="neutral"
+          :dot="false"
+          class="capability-chip"
+          :title="appCapabilityTitle(app.capabilities ?? [])"
+          data-testid="app-capability-chip"
+        >
+          {{ appCapabilityChip }}
+        </RgChip>
+        <RgChip
           v-if="app && requirementLabel"
           tone="neutral"
           :dot="false"
@@ -65,6 +75,7 @@
           />
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item command="capabilities" data-testid="app-capabilities">应用能力</el-dropdown-item>
               <el-dropdown-item command="settings">设置</el-dropdown-item>
               <el-dropdown-item command="delete" divided data-testid="app-delete">删除应用</el-dropdown-item>
             </el-dropdown-menu>
@@ -84,6 +95,12 @@
       <DesignView v-else :app-id="appId" />
     </main>
     <SettingsDialog v-model="settingsOpen" />
+    <AppCapabilitiesDialog
+      v-model="capabilitiesOpen"
+      :app-id="appId"
+      :app-name="app?.name ?? ''"
+      @updated="onCapabilitiesUpdated"
+    />
   </div>
 </template>
 
@@ -98,7 +115,9 @@ import { useSettingsStore } from '../settings/store'
 import DevView from '../dev/DevView.vue'
 import DesignView from './DesignView.vue'
 import RequirementsView from './RequirementsView.vue'
+import AppCapabilitiesDialog from './AppCapabilitiesDialog.vue'
 import { deleteApp, getApp, setAppView, viewFromStatus, viewLabel, type AppInfo, type AppView } from './api'
+import { appCapabilityChipLabel, appCapabilityTitle } from './capability-helpers.js'
 import { statusLabel } from './view-helpers.js'
 
 const props = defineProps<{ appId: string; stage?: string }>()
@@ -112,6 +131,15 @@ const app = ref<AppInfo | null>(null)
 const loading = ref(true)
 const error = ref('')
 const settingsOpen = ref(false)
+const capabilitiesOpen = ref(false)
+
+/** 当前能力 chip（`eos-dev-kit` / `能力 N` / `工作台原生`）；旧应用（无 base/能力）不显示 */
+const appCapabilityChip = computed(() => {
+  const current = app.value
+  if (!current) return ''
+  if (!current.base && !(current.capabilities?.length ?? 0)) return ''
+  return appCapabilityChipLabel(current.capabilities ?? [])
+})
 
 /** 应用标识：名称首字母；无应用/空名回退到 appId */
 const appInitial = computed(() => {
@@ -176,13 +204,22 @@ function navigate(view: AppView): void {
   void setAppView(props.appId, view).catch(() => undefined)
 }
 
-/** 更多菜单：设置（打开模型设置对话框）与危险项删除 */
+/** 更多菜单：应用能力 / 设置（打开模型设置对话框）与危险项删除 */
 function onMoreCommand(command: string | number | object): void {
+  if (command === 'capabilities') {
+    capabilitiesOpen.value = true
+    return
+  }
   if (command === 'settings') {
     settingsOpen.value = true
     return
   }
   if (command === 'delete') void removeApp()
+}
+
+/** 应用能力保存成功：父层刷新 app（chip/能力列表） */
+function onCapabilitiesUpdated(): void {
+  void refreshApp()
 }
 
 async function refreshApp(): Promise<void> {
@@ -349,6 +386,10 @@ onMounted(() => void load())
 .design-chip {
   max-width: 320px;
 }
+/* 能力 chip：只约束宽度；≤560 隐藏（信息仍在「更多 → 应用能力」） */
+.capability-chip {
+  max-width: 180px;
+}
 .app-body {
   flex: 1;
   min-height: 0;
@@ -428,6 +469,9 @@ onMounted(() => void load())
     max-width: 120px;
   }
   .app-status {
+    display: none;
+  }
+  .capability-chip {
     display: none;
   }
   .view {

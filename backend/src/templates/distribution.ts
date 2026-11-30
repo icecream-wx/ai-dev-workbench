@@ -39,6 +39,14 @@ import {
 import { readFrontmatterFile } from '../workspace/frontmatter'
 import { renderRequirementsMarkdown } from './render'
 import type { RequirementTemplate } from '../requirements/types'
+import { capabilitiesBlockText, updateCapabilitiesFile } from '../capabilities/agents'
+import { syncAppCapabilities } from '../capabilities/install'
+import { getCapabilityPack } from '../capabilities/registry'
+import {
+  readAppCapabilities,
+  writeCapabilitiesIndex,
+  writeCapabilitiesMirror
+} from '../capabilities/selection'
 
 export type TemplateKind = 'requirement'
 
@@ -66,7 +74,7 @@ const DESIGN_SKILL_PREFIX = 'adw-template-proto-'
 /** 设计模板 skill 的 manifest kind（与需求模板区分） */
 const DESIGN_SKILL_KIND = 'design-system'
 
-/** 工作台内置 agent 资产源（与 templates/eos-app 并列） */
+/** 工作台内置 agent 资产源（与 templates/bases 并列） */
 export function agentAssetsRoot(): string {
   return path.resolve(__dirname, '../../../templates/agent')
 }
@@ -406,7 +414,7 @@ function designTemplateSkillMarkdown(summary: DesignSystemSummary): string {
     '',
     '- 设计视图：为应用写 `docs/design/entities.json`、`docs/design/pages.json` 前加载，确定页面骨架、配方、',
     '  组件与交互（`recipe`/`catalogRef`/`blueprint`）。',
-    '- 开发视图：把蓝图复制到 `frontend/src/views/`、替换 mock/接口前加载。',
+    '- 开发视图：把蓝图复制到 `code/frontend/src/views/`、替换 mock/接口前加载。',
     '- 蓝图是视觉与结构基准；PNG 是模板风格截图（无显式契约的旧设计为线框）。两者冲突时以蓝图/预览为准并记录差异。',
     '',
     '## 团队 skill（同级分发，受管）',
@@ -475,7 +483,8 @@ function designTemplateSkillMarkdown(summary: DesignSystemSummary): string {
     '## ui-check.md 要求',
     '',
     '- 工作台在 `docs/design/ui-check.md` 生成骨架；实现前填',
-    '  「设计页 → 路由 → 蓝图 → 字段/列 → 操作 → 布局/交互 → 差异/决策」与「接口对照（页面动作 → 接口）」；',
+    '  「设计页 → 路由 → 蓝图 → 字段/列 → 操作 → 布局/交互 → 能力/平台约束 → 差异/决策」与「接口对照（页面动作 → 接口）」；',
+    '  能力/平台约束六维：用户/组织/字典/租户/权限/附件（记录本页使用的平台能力与边界），未填不阻断；',
     '- 实现后填「设计页 → 实现文件 → 截图 → 一致项 → 差异 → 原因/处理」。',
     '- 未填写不阻断实现，但要在会话摘要/验收中标记“流程未完成”。',
     '',
@@ -484,7 +493,7 @@ function designTemplateSkillMarkdown(summary: DesignSystemSummary): string {
     '- 需求 / pages.json 契约 / entities.json / api-design.md / 蓝图 / tokens 冲突：先报告并说明取舍，不静默偏离。',
     '- `tokens.json` 与 PNG 只约束 Vue3 前端；EOS 后端不吃风格，不要为样式改后端结构。',
     '- 不要修改本 skill、团队 skill、`design-system.json` 与蓝图副本（受管资源会被覆盖）；',
-    '  开发改的是 `frontend/src/views/` 下的实现页面。',
+    '  开发改的是 `code/frontend/src/views/` 下的实现页面。',
     '- 完成后用中文汇报：改了哪些文件、页面与蓝图对照结果、偏差、待确认项。',
     ''
   ]
@@ -808,7 +817,7 @@ export function syncAppTemplates(appId: string): SyncTemplatesResult {
   })
 }
 
-/** 应用打开 / 会话启动时的幂等对齐（工作台资产 + 设计系统文件 + 模板 skill） */
+/** 应用打开 / 会话启动时的幂等对齐（工作台资产 + 设计系统文件 + 能力受管副本 + 模板 skill） */
 export function ensureWorkspaceAssets(appId: string): { skills: string[]; commands: string[]; warnings: string[] } {
   const appDir = appDirOf(appId)
   if (!fs.existsSync(appDir)) return { skills: [], commands: [], warnings: [`应用目录不存在：${appDir}`] }
@@ -824,19 +833,49 @@ export function ensureWorkspaceAssets(appId: string): { skills: string[]; comman
   }
   try {
     const synced = syncAppTemplates(appId)
-    return { ...installed, warnings: [...warnings, ...synced.warnings] }
+    warnings.push(...synced.warnings)
   } catch (error) {
-    return { ...installed, warnings: [...warnings, error instanceof Error ? error.message : String(error)] }
+    warnings.push(error instanceof Error ? error.message : String(error))
   }
+  // 能力：旧应用无 `docs/capabilities.json` 时不做迁移；有选择文件才同步受管副本/索引/AGENTS/镜像
+  const selection = readAppCapabilities(appDir)
+  if (selection) {
+    try {
+      const synced = syncAppCapabilities(appDir, selection)
+      warnings.push(...synced.warnings)
+      writeCapabilitiesIndex(appDir, selection)
+      updateCapabilitiesFile(appDir, capabilitiesBlockText(selection))
+      writeCapabilitiesMirror(appId, selection)
+    } catch (error) {
+      warnings.push(`能力同步失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return { ...installed, warnings }
 }
 
-/** 当前应用期望存在的 skill（方法 skill + 团队 skill + 当前需求模板/设计模板 skill），用于 opencode 加载校验 */
+/** 当前应用期望存在的 skill（方法/团队/需求模板/设计模板 + 能力 manifest 的 skills），用于 opencode 加载校验 */
 export function expectedSkillIds(appId: string): string[] {
   const ids = new Set<string>([...METHOD_SKILL_IDS, ...TEAM_SKILL_IDS])
+  const appDir = appDirOf(appId)
+  // 能力选择是文件权威：即使工具/测试只跑了 scaffold（未登记 DB 行）也能校验能力 skill
+  const selection = readAppCapabilities(appDir)
+  if (selection) {
+    for (const ref of selection.capabilities) {
+      const pack = getCapabilityPack(ref.id)
+      if (!pack) continue
+      const skills = pack.manifest.provides.skills
+      if (!Array.isArray(skills)) continue
+      for (const entry of skills) {
+        if (typeof entry !== 'string') continue
+        const normalized = entry.replace(/\\/g, '/').replace(/\/+$/, '')
+        const basename = path.posix.basename(normalized)
+        if (basename) ids.add(basename)
+      }
+    }
+  }
   const app = appRow(appId)
   if (!app) return [...ids]
   const warnings: string[] = []
-  const appDir = appDirOf(appId)
   for (const template of selectedRequirementTemplates(appDir, app.requirement_template_id, warnings)) {
     ids.add(templateSkillId('requirement', template.id))
   }

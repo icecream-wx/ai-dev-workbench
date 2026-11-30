@@ -1,7 +1,7 @@
 # AI Dev Workbench 概览（Agent-First）
 
 > 版本：2026-11-23（**D3 收尾 + 全量回归**）。P1—P6-4 已评审；P7-1～P7-6c + P7-4b + P8-1 + P8-2 + P9 + P10 + P10b + P11 + P12 + P7-7a/b/c 已实施（待评审）；**D0（去模块 + 三份设计产物 + 接口设计）设计稿已出（待评审），D1（单需求文档 + entities/pages + 去模块底座）、D2（`api-design.md` 固定模板/校验 + 设计视图接口 Tab + 开发引用）、D3（命名清理 + 全量回归 + 文档/汇报）已实施（待评审）**。本文只描述**当前架构**；旧流程（版本、确认、变更单、交接包、U7 阶段、M7-2）已整体移除，见 §9。
-> 对应实现：`backend/`（Express + SQLite）、`frontend/`（Vue 3）、`templates/eos-app/`、`templates/afc-remote/`、`templates/design-system/`、`templates/agent/`。
+> 对应实现：`backend/`（Express + SQLite）、`frontend/`（Vue 3）、`templates/bases/eos-app/`、`templates/capabilities/eos-dev-kit/`（默认启用的 EOS 开发能力套件）、`templates/design-system/`、`templates/agent/`。
 > 真实 3300/4771 当前**有监听**（D3 只读核对：PID **31532** `node dist/index.js`、**45096** `opencode serve`，启动 **2026-11-23 15:08:35/36**；非本轮启停）。D1—D3 前后端均有改动，`backend/dist` **16:48:07**、`frontend/dist` **16:44:58** 已重建；但运行进程（15:08 启动）早于 dist，**仍运行旧后端代码**；前端 dist 已更新但新 UI 依赖新后端 API，**不能只刷新，需用户执行 `restart.cmd`/`restart.sh` 后验收**。库为 4 表新结构，`apps>0` 正常；**当前无 fail-closed**（仅旧 5 表结构 + `apps>0` 才触发）。
 
 ## 1. 一页摘要

@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "description": "逐条 Skill 规则优先级。文件级策略只负责兜底，P0/P1 以本清单为准。",
+  "levels": {
+    "P0": "禁止规则：压缩后必须原文保留；违反一次即失败；只能人工降级。",
+    "P1": "核心规则：开发或交付流程必须使用；压缩后必须保留动作、条件和证据要求。",
+    "P2": "高频规则：按使用统计决定保留摘要或索引；不得覆盖 P0/P1。",
+    "P3": "低频参考：只保留 source 索引，按需读取。"
+  },
+  "rules": [
+    {
+      "id": "no-business-source-recovery",
+      "source": ".opencode/skills/eos-development-efficiency/SKILL.md",
+      "level": "P0",
+      "type": "prohibition",
+      "text": "禁止为恢复旧业务源码而反编译、逆向提取或扫描打包文件、Babel/webpack 编译缓存、.class/Jar、recover-*、cache-dump；业务源码已清理或不存在时，按当前需求和公开契约重新实现，不将恢复旧实现作为默认开发路线。 可正常使用现有源码、模板、公开契约及构建运行产物；仅用户明确要求源码恢复时另行确认范围，且不得解除平台边界禁令。",
+      "requiredAfterCompaction": true,
+      "usageCount": 0
+    },
+    {
+      "id": "no-platform-source-probing",
+      "source": "AGENTS.md",
+      "level": "P0",
+      "type": "prohibition",
+      "text": "不探测平台源码或复制运行时。",
+      "requiredAfterCompaction": true,
+      "usageCount": 0
+    },
+    {
+      "id": "no-guessing-contracts",
+      "source": "AGENTS.md",
+      "level": "P0",
+      "type": "prohibition",
+      "text": "缺授权或契约时记录阻塞，不猜接口、凭据或写真实业务库。",
+      "requiredAfterCompaction": true,
+      "usageCount": 0
+    },
+    {
+      "id": "no-unrelated-skill-changes",
+      "source": "AGENTS.md",
+      "level": "P0",
+      "type": "prohibition",
+      "text": "普通业务任务不修改 .opencode/skills；只有明确要求维护效率 Skill 时才修改。",
+      "requiredAfterCompaction": true,
+      "usageCount": 0
+    },
+    {
+      "id": "direct-implementation",
+      "source": "AGENTS.md",
+      "level": "P1",
+      "type": "process",
+      "text": "先列明确功能点，直接实现；优先复用现有参考、组件和公共样式，避免重复分类器、确认流程或通用框架。",
+      "requiredAfterCompaction": true,
+      "usageCount": 0
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "ui-check-filled",
+  "title": "ui-check 已填写",
+  "description": "开发 agent 实现前填写 docs/design/ui-check.md 的「实现前」对照表（含有能力/平台约束列），文件不再是骨架 hash。",
+  "expect": {
+    "files": ["docs/design/ui-check.md"],
+    "uiCheckStatus": "filled"
+  }
+}

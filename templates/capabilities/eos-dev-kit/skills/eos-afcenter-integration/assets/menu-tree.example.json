@@ -1,0 +1,40 @@
+{
+  "appCode": "leave",
+  "appName": "请假管理",
+  "displayName": "请假管理",
+  "description": "员工请假申请与审批",
+  "microMark": "leave",
+  "microUrl": "http://127.0.0.1:3022/",
+  "extra": "{\"owner\":\"hr\"}",
+  "menus": [
+    {
+      "code": "leave-apply",
+      "name": "请假申请",
+      "icon": "form",
+      "children": [
+        {
+          "code": "leave-apply-list",
+          "name": "申请列表",
+          "icon": "list"
+        },
+        {
+          "code": "leave-apply-edit",
+          "name": "发起申请",
+          "icon": "edit"
+        }
+      ]
+    },
+    {
+      "code": "leave-approve",
+      "name": "审批中心",
+      "icon": "audit",
+      "children": [
+        {
+          "code": "leave-approve-todo",
+          "name": "我的待办",
+          "icon": "task"
+        }
+      ]
+    }
+  ]
+}

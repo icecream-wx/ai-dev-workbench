@@ -410,6 +410,12 @@ test('expectedSkillIds：方法 skill + 团队 skill + 当前选中的模板 ski
     'adw-frontend-implementation',
     'afcenter-page-generation',
     'pm-components-usage',
+    'eos-development-efficiency',
+    'eos-pm-page-dev',
+    'eos-afcenter-integration',
+    'eos-data-access',
+    'eos-app-validation',
+    'eos-skill-maintenance',
     'adw-template-req-builtin-prd',
     'adw-template-proto-enterprise-application-platform'
   ])
@@ -564,7 +570,7 @@ test('P7-7c 自定义 pack：设计模板 skill 页面 kind/契约段/manifest�
   }
   assert.equal(fs.existsSync(path.join(appDir, 'docs/design/template/supplier-hub/pages/supplier-form.vue')), false)
 
-  // 删除受管副本后对齐恢复；frontend/docs 正文不被覆盖
+  // 删除受管副本后对齐恢复；code/frontend 与 docs 正文不被覆盖
   const designBody = path.join(appDir, 'docs/design/design-brief.md')
   writeFile(designBody, '# 设计说明\n')
   fs.rmSync(path.join(appDir, 'docs/design/template/supplier-hub/contracts/supplier-form.json'))

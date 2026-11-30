@@ -85,6 +85,7 @@ async function startHarness(): Promise<void> {
       P2_APP_ID: appId,
       P2_APP_NAME: 'D2 接口设计',
       P2_API_DESIGN_FIX_FILE: example,
+      P2_RUNNING_DELAY_MS: '1800',
       P2_DESIGN_SYSTEM: JSON.stringify({
         pack: 'afcenter-app-templates-v1',
         applicationType: 'enterprise-application-platform',
@@ -254,6 +255,7 @@ async function main(): Promise<void> {
     check(issueText.includes('路径必须以 /api 开头'), `2.1 显示校验错误（${issueText.replace(/\s+/g, ' ')}）`)
     check((await badPage.locator('[data-testid=api-design-doc]').count()) === 1, '2.2 有错误时仍渲染 Markdown（不白屏）')
     const promptsBefore = (await readState()).prompts.length
+    const fixClickedAt = Date.now()
     await badPage.locator('[data-testid=api-design-fix]').click()
     await waitFor(async () => (await readState()).prompts.length > promptsBefore, 15000, '让 AI 修自动发送 prompt')
     const fixPrompt = (await readState()).prompts[(await readState()).prompts.length - 1]?.text ?? ''
@@ -261,37 +263,47 @@ async function main(): Promise<void> {
       fixPrompt.includes('api-design.md') && fixPrompt.includes('路径必须以 /api 开头'),
       `2.3 自动发送的 prompt 含文档与错误原因（${fixPrompt.slice(0, 120)}）`
     )
-    await waitFor(
-      async () =>
-        ((await badPage.locator('[data-testid=api-design-fix-status]').innerText().catch(() => '')) || '').includes(
-          '正在修复'
-        ),
-      10000,
-      '接口修复状态条显示正在修复'
-    )
-    check(true, '2.4 修复中状态条可见')
+    // D1：ack 后 stub 延迟 1.8s 才进入 running；期间必须持续“正在修复”，不得提前判定完成
+    let sawFixing = false
+    let sawRunningOrWaiting = false
+    let premature = ''
+    while (Date.now() - fixClickedAt < 1500) {
+      const fixText = ((await badPage.locator('[data-testid=api-design-fix-status]').innerText().catch(() => '')) || '').trim()
+      const chatText = ((await badPage.locator('[data-testid=chat-status]').innerText().catch(() => '')) || '').trim()
+      if (fixText.includes('正在修复')) {
+        sawFixing = true
+        if (chatText.includes('运行中') || (chatText.includes('已发送') && chatText.includes('等待 Agent'))) {
+          sawRunningOrWaiting = true
+        }
+      }
+      if (fixText.includes('修复完成') || /仍有\s*\d+\s*警告/.test(fixText)) premature = fixText
+      await delay(100)
+    }
+    check(sawFixing, '2.4 修复中状态条持续可见')
+    check(sawRunningOrWaiting, '2.5 左侧对话显示运行中或“已发送 · 等待 Agent…”')
+    check(premature === '', `2.6 延迟进入 running 期间不提前显示修复完成（${premature.replace(/\s+/g, ' ')}）`)
     await waitFor(
       async () => ((await badPage.locator('[data-testid=chat-status]').innerText().catch(() => '')) || '').includes('运行中'),
       10000,
-      '左侧对话显示运行中'
+      '延迟窗口后左侧对话显示运行中'
     )
-    check(true, '2.5 左侧对话显示运行中')
+    check(true, '2.7 进入 running 后状态为运行中')
     await waitFor(
       async () =>
         ((await badPage.locator('[data-testid=api-design-fix-status]').innerText().catch(() => '')) || '').includes(
           '修复完成'
         ),
-      20000,
+      30000,
       '修复完成状态'
     )
     const fixedSummary = await badPage.locator('[data-testid=api-design-fix-status]').innerText()
-    check(fixedSummary.includes('修复完成'), `2.6 修复完成摘要（${fixedSummary.replace(/\s+/g, ' ')}）`)
+    check(fixedSummary.includes('修复完成'), `2.8 修复完成摘要（${fixedSummary.replace(/\s+/g, ' ')}）`)
     await waitFor(
       async () => (await badPage.locator('[data-testid=api-design-issues]').count()) === 0,
       10000,
       '修复后问题条消失'
     )
-    check(true, '2.7 修复后问题条消失（剩余 0 警告）')
+    check(true, '2.9 修复后问题条消失（剩余 0 警告）')
     await badAuditCheck(badAudit)
     await badContext.close()
 

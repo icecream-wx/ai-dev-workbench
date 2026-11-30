@@ -42,8 +42,104 @@ export interface AppInfo {
   requirementTemplateName: string
   /** 应用设计系统摘要（pack × 应用类型 × 风格），始终解析 */
   designSystem?: AppDesignSystemSummary | null
+  /** 技术基座（C3a；旧应用可为 null） */
+  base?: string | null
+  /** 已启用能力包 id（C3a；旧应用为 []） */
+  capabilities?: string[]
   createdAt: string
   updatedAt: string
+}
+
+/** 基座 configSchema 项（后端 `pack.json` 原样返回；group/type 供 UI 渲染） */
+export interface BaseConfigSchemaItem {
+  key: string
+  label?: string
+  /** string | secret | number（历史值也可能缺省） */
+  type?: string
+  /** platform | dev | backend | mail（可缺省） */
+  group?: string
+  default?: string | number | boolean
+  [field: string]: unknown
+}
+
+export interface BaseDescriptorInfo {
+  id: string
+  name: string
+  version: string
+  runtime: string
+  summary: string
+  source: 'builtin' | 'local'
+  configSchema: BaseConfigSchemaItem[]
+  secrets: string[]
+}
+
+export interface CapabilityRequires {
+  base: string[]
+  runtime: string[]
+}
+
+export interface CapabilityProvidesSummary {
+  skills: number
+  plugins: number
+  pluginConfig: number
+  scripts: number
+  docs: number
+  tests: number
+  e2e: number
+  capabilityDocs: number
+  checks: string[]
+}
+
+export interface CapabilityInfo {
+  id: string
+  name: string
+  version: string
+  summary: string
+  kind: 'capability'
+  source: 'builtin' | 'local'
+  requires: CapabilityRequires
+  providesSummary: CapabilityProvidesSummary
+  referencedApps: string[]
+}
+
+/** 应用能力选择（`docs/capabilities.json` 原文） */
+export interface AppCapabilitySelection {
+  schemaVersion: number
+  base: { id: string; version?: string }
+  capabilities: Array<{ id: string; version?: string }>
+}
+
+/** 应用能力选择里未安装的能力（后端只给 id + missing） */
+export interface AppCapabilityMissing {
+  id: string
+  missing: true
+}
+
+export interface AppCapabilityBaseInfo {
+  id: string
+  name: string
+  version: string
+  runtime: string
+  source: 'builtin' | 'local'
+  summary: string
+}
+
+/** GET /apps/:id/capabilities（旧应用 selection:null） */
+export interface AppCapabilitiesResponse {
+  appId: string
+  selection: AppCapabilitySelection | null
+  base: AppCapabilityBaseInfo | null
+  capabilities: Array<CapabilityInfo | AppCapabilityMissing>
+  /** 可用能力包（内置 + 本机） */
+  packs: CapabilityInfo[]
+  defaults: string[]
+  warnings: string[]
+}
+
+export interface UpdateAppCapabilitiesResult {
+  selection: AppCapabilitySelection
+  warnings: string[]
+  installed: string[]
 }
 
 export interface ArtifactError {
@@ -191,6 +287,13 @@ export interface CreateAppInput {
   designPack?: string
   designApplicationType?: string
   designStyle?: string
+  /** 技术基座（默认 eos-app；C3a） */
+  base?: string
+  /** 能力包（永远显式数组；C3a；[] = 不启用能力） */
+  capabilities?: string[]
+  /** 基座配置（configSchema 同名 key；字符串值；C3a） */
+  config?: Record<string, string>
+  /** 旧字段：仍兼容，后端优先级低于 config */
   eosSysKey?: string
   dbHost?: string
   dbPort?: string
@@ -204,10 +307,14 @@ export interface CreateAppInput {
 
 export class ApiError extends Error {
   readonly status: number
+  /** 4xx/5xx 响应体（错误透传：如 409 capability-referenced 的 apps） */
+  readonly payload: Record<string, unknown> | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, payload?: Record<string, unknown> | null) {
     super(message)
+    this.name = 'ApiError'
     this.status = status
+    this.payload = payload ?? null
   }
 }
 
@@ -226,7 +333,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!res.ok) {
     const payload = (data ?? {}) as { error?: unknown }
-    throw new ApiError(res.status, typeof payload.error === 'string' ? payload.error : `请求失败（HTTP ${res.status}）`)
+    throw new ApiError(
+      res.status,
+      typeof payload.error === 'string' ? payload.error : `请求失败（HTTP ${res.status}）`,
+      data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null
+    )
   }
   return data as T
 }
@@ -244,6 +355,46 @@ export async function getApp(id: string): Promise<AppInfo> {
 export async function createApp(input: CreateAppInput): Promise<AppInfo> {
   const data = await request<{ app: AppInfo }>('POST', '/apps', input)
   return data.app
+}
+
+/** C3a：技术基座列表（只读；含 configSchema 供新建应用直接渲染） */
+export async function listBases(): Promise<BaseDescriptorInfo[]> {
+  const data = await request<{ bases?: BaseDescriptorInfo[] }>('GET', '/bases')
+  return Array.isArray(data.bases) ? data.bases : []
+}
+
+/** C3a：能力包列表 + 后端默认能力（新建应用默认勾选） */
+export async function listCapabilities(): Promise<{ capabilities: CapabilityInfo[]; defaults: string[] }> {
+  const data = await request<{ capabilities?: CapabilityInfo[]; defaults?: string[] }>('GET', '/capabilities')
+  return {
+    capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+    defaults: Array.isArray(data.defaults) ? data.defaults.filter((id): id is string => typeof id === 'string') : []
+  }
+}
+
+/** C3b：从本机绝对目录安装能力包（不联网、不执行包内脚本） */
+export async function installCapability(path: string): Promise<{ ok: true; capability: CapabilityInfo }> {
+  return request<{ ok: true; capability: CapabilityInfo }>('POST', '/capabilities/install', { path })
+}
+
+/** C3b：删除本机能力包（内置 403；被引用 409，payload.apps 为引用应用） */
+export async function deleteCapability(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>('DELETE', `/capabilities/${encodeURIComponent(id)}`)
+}
+
+/** C3b：应用能力（选择文件权威；旧应用 selection:null） */
+export async function getAppCapabilities(appId: string): Promise<AppCapabilitiesResponse> {
+  return request<AppCapabilitiesResponse>('GET', `/apps/${encodeURIComponent(appId)}/capabilities`)
+}
+
+/** C3b：更新应用能力（基座固定；未知/不兼容 400） */
+export async function updateAppCapabilities(
+  appId: string,
+  capabilities: string[]
+): Promise<UpdateAppCapabilitiesResult> {
+  return request<UpdateAppCapabilitiesResult>('PATCH', `/apps/${encodeURIComponent(appId)}/capabilities`, {
+    capabilities
+  })
 }
 
 /** 删除应用：只删本地目录/登记/会话，不处理远端资源 */

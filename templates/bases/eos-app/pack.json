@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "kind": "base",
+  "id": "eos-app",
+  "name": "EOS 9 应用基座",
+  "version": "2.0.0",
+  "runtime": "eos-9",
+  "summary": "EOS 9.0 + Spring Boot 后端；AFCenter MF remote + standalone 前端（含 PageTemplates/GlobalPreference）",
+  "provides": {
+    "backend": {
+      "from": "backend",
+      "to": "code/backend",
+      "placeholders": [
+        "APP_ID",
+        "APP_NAME",
+        "PORT",
+        "EOS_SYS_KEY",
+        "DB_HOST",
+        "DB_PORT",
+        "DB_NAME",
+        "DB_USER",
+        "DB_PASSWORD",
+        "MAIL_HOST",
+        "MAIL_USERNAME",
+        "MAIL_PASSWORD",
+        "AFCENTER_GATEWAY"
+      ]
+    },
+    "frontend": {
+      "from": "frontend",
+      "to": "code/frontend",
+      "modes": ["mf-remote", "standalone"],
+      "placeholders": [
+        "APP_ID",
+        "AFCENTER_SERVER",
+        "AFCENTER_GATEWAY",
+        "AFCENTER_SOURCESYSKEY",
+        "AFCENTER_APPID",
+        "AFCENTER_CLIENT_HOSTNAME",
+        "AFCENTER_CLIENT_PORT",
+        "WEBPACK_DEV_HOST",
+        "WEBPACK_DEV_PORT",
+        "COMPONENTS_CLIENT_URL"
+      ]
+    },
+    "configSchema": [
+      {
+        "key": "AFCENTER_SERVER",
+        "label": "AFCenter server",
+        "type": "string",
+        "group": "platform",
+        "default": "0.0.0.0:28084"
+      },
+      {
+        "key": "AFCENTER_GATEWAY",
+        "label": "AFCenter 网关",
+        "type": "string",
+        "group": "platform",
+        "default": "http://127.0.0.1:28077"
+      },
+      {
+        "key": "AFCENTER_SOURCESYSKEY",
+        "label": "X-EOS-SourceSysKey",
+        "type": "secret",
+        "group": "platform"
+      },
+      {
+        "key": "AFCENTER_APPID",
+        "label": "应用菜单 appId",
+        "type": "string",
+        "group": "platform",
+        "default": "CHANGE_ME"
+      },
+      {
+        "key": "AFCENTER_CLIENT_HOSTNAME",
+        "label": "AFCenter client hostname",
+        "type": "string",
+        "group": "platform",
+        "default": "127.0.0.1"
+      },
+      {
+        "key": "AFCENTER_CLIENT_PORT",
+        "label": "AFCenter client port",
+        "type": "number",
+        "group": "platform",
+        "default": "8000"
+      },
+      {
+        "key": "COMPONENTS_CLIENT_URL",
+        "label": "pm-components remoteEntry",
+        "type": "string",
+        "group": "platform",
+        "default": "http://127.0.0.1/components/remoteEntry.js"
+      },
+      {
+        "key": "WEBPACK_DEV_HOST",
+        "label": "webpack dev host",
+        "type": "string",
+        "group": "dev",
+        "default": "127.0.0.1"
+      },
+      {
+        "key": "WEBPACK_DEV_PORT",
+        "label": "webpack dev port",
+        "type": "number",
+        "group": "dev",
+        "default": "3002"
+      },
+      {
+        "key": "EOS_SYS_KEY",
+        "label": "EOS sys-key",
+        "type": "secret",
+        "group": "backend"
+      },
+      {
+        "key": "DB_HOST",
+        "label": "DB Host",
+        "type": "string",
+        "group": "backend"
+      },
+      {
+        "key": "DB_PORT",
+        "label": "DB Port",
+        "type": "string",
+        "group": "backend"
+      },
+      {
+        "key": "DB_NAME",
+        "label": "DB Name",
+        "type": "string",
+        "group": "backend"
+      },
+      {
+        "key": "DB_USER",
+        "label": "DB User",
+        "type": "string",
+        "group": "backend"
+      },
+      {
+        "key": "DB_PASSWORD",
+        "label": "DB Password",
+        "type": "secret",
+        "group": "backend"
+      },
+      {
+        "key": "MAIL_HOST",
+        "label": "Mail Host",
+        "type": "string",
+        "group": "mail"
+      },
+      {
+        "key": "MAIL_USERNAME",
+        "label": "Mail User",
+        "type": "string",
+        "group": "mail"
+      },
+      {
+        "key": "MAIL_PASSWORD",
+        "label": "Mail Password",
+        "type": "secret",
+        "group": "mail"
+      }
+    ],
+    "secrets": ["EOS_SYS_KEY", "DB_PASSWORD", "MAIL_PASSWORD", "AFCENTER_SOURCESYSKEY"],
+    "agentsFragment": "AGENTS.base.md",
+    "checks": [
+      {
+        "id": "backend-build-files",
+        "kind": "static",
+        "paths": ["code/backend/pom.xml", "code/backend/src"]
+      },
+      {
+        "id": "frontend-build-files",
+        "kind": "static",
+        "paths": ["code/frontend/package.json", "code/frontend/build/mfp.config.js"]
+      }
+    ]
+  }
+}

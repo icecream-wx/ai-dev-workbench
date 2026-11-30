@@ -82,6 +82,12 @@ async function main(): Promise<void> {
     'adw-frontend-implementation',
     'afcenter-page-generation',
     'pm-components-usage',
+    'eos-development-efficiency',
+    'eos-pm-page-dev',
+    'eos-afcenter-integration',
+    'eos-data-access',
+    'eos-app-validation',
+    'eos-skill-maintenance',
     'adw-template-req-builtin-prd',
     'adw-template-proto-enterprise-application-platform'
   ]
@@ -99,7 +105,15 @@ async function main(): Promise<void> {
   for (const name of expectedCommands) {
     if (!commandNames.includes(name)) throw new Error(`缺少 command：${name}`)
   }
-  console.log('[verify] 通过：3 个方法 skill（需求/设计/接口设计）+ 开发方法 skill + 2 个团队 skill + 设计模板 skill + 需求模板 skill + 6 个 command 已被 opencode 加载')
+  // 诊断：项目本地护栏插件是否在本次会话加载（spike/冒烟证据，不作为失败条件）
+  const guardLog = path.join(dir, '.opencode', 'plugins', 'logs', 'prohibition-guard-events.jsonl')
+  if (fs.existsSync(guardLog)) {
+    const text = fs.readFileSync(guardLog, 'utf8')
+    console.log(`[verify] prohibition-guard：${text.includes('"plugin.ready"') ? 'plugin.ready 已记录' : '日志存在但暂无 plugin.ready'}`)
+  } else {
+    console.log('[verify] prohibition-guard：本次未发现插件日志（不阻断 skills/commands 校验）')
+  }
+  console.log('[verify] 通过：3 个方法 skill（需求/设计/接口设计）+ 开发方法 skill + 2 个团队 skill + 6 个 eos-dev-kit skill + 设计模板 skill + 需求模板 skill + 6 个 command 已被 opencode 加载')
 }
 
 main()

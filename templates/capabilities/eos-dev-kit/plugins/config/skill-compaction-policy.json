@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "description": "Skill 分级压缩策略。P0 原文规则必须保留，P1 保留可执行摘要，P2 保留索引并按需读取，P3 仅按需读取。",
+  "levels": {
+    "P0": { "name": "prohibition", "action": "verbatim", "requiredAfterCompaction": true },
+    "P1": { "name": "core", "action": "structured", "requiredAfterCompaction": true },
+    "P2": { "name": "frequent", "action": "index", "requiredAfterCompaction": false },
+    "P3": { "name": "reference", "action": "omit", "requiredAfterCompaction": false }
+  },
+  "rules": [
+    { "match": "AGENTS.md", "level": "P0" },
+    { "match": ".opencode/skills/eos-development-efficiency/SKILL.md", "level": "P0" },
+    { "match": ".opencode/skills/*/SKILL.md", "level": "P1" },
+    { "match": ".opencode/skills/*/references/*.md", "level": "P2" },
+    { "match": ".opencode/skills/*/templates/*", "level": "P3" },
+    { "match": ".opencode/skills/*/assets/*", "level": "P3" }
+  ],
+  "fallbackLevel": "P3",
+  "maxP1Chars": 6000,
+  "maxP2Items": 80
+}

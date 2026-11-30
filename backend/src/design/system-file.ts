@@ -12,7 +12,7 @@
  *
  * 约束：
  * - 只复制被选中的应用类型，不复制 4 套全部；
- * - 目标文件是**受管副本**（覆盖式、幂等），开发把页面复制到 `frontend/src/views/` 后修改；
+ * - 目标文件是**受管副本**（覆盖式、幂等），开发把页面复制到 `code/frontend/src/views/` 后修改；
  * - pack 的 web 路径来自 `pack.json` 相对路径，不做任何路径拼接以外的解释；
  * - contract 页不产生 `.vue`，只写 `contracts/<pageId>.json`；
  * - 校验失败抛 DesignError（调用方决定 4xx），不产生半成品目录。

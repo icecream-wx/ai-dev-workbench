@@ -21,6 +21,8 @@ const appName = process.env.P2_APP_NAME || 'P2 需求视图'
 const designSystemEnv = process.env.P2_DESIGN_SYSTEM || ''
 /** 测试可选：B7 接口修复 stub——收到含 api-design.md 的 prompt 时把该文件写回合法内容 */
 const apiFixFile = process.env.P2_API_DESIGN_FIX_FILE || ''
+/** 测试可选：prompt ack 后延迟进入 running（D1 验证 ack→running 间隙，毫秒） */
+const runningDelayMs = Number(process.env.P2_RUNNING_DELAY_MS ?? 0)
 
 process.env.PORT = String(port)
 process.env.RG_DATA_DIR = path.join(root, 'data')
@@ -119,21 +121,23 @@ function assistantMessage(
   options: {
     tokens?: Record<string, unknown>
     tool?: { path: string; content: string }
+    tools?: Array<{ path: string; content: string }>
     reasoning?: string
   } = {}
 ): { message: Record<string, unknown>; textPart: Record<string, unknown> } {
   const textPart: Record<string, unknown> = { type: 'text', text }
   const content: Array<Record<string, unknown>> = [textPart]
   if (options.reasoning) content.unshift({ type: 'reasoning', text: options.reasoning })
-  if (options.tool) {
+  const tools = options.tools ?? (options.tool ? [options.tool] : [])
+  for (const tool of tools) {
     content.push({
       type: 'tool',
       tool: 'write',
       state: {
         status: 'completed',
-        input: { filePath: options.tool.path, content: options.tool.content },
-        output: { output: `wrote ${options.tool.path}` },
-        title: `write ${options.tool.path}`,
+        input: { filePath: tool.path, content: tool.content },
+        output: { output: `wrote ${tool.path}` },
+        title: `write ${tool.path}`,
         time: { start: Date.now() - 180, end: Date.now() - 20 }
       }
     })
@@ -172,12 +176,14 @@ async function streamAssistant(
     gap?: number
     tokens?: Record<string, unknown>
     tool?: { path: string; content: string }
+    tools?: Array<{ path: string; content: string }>
     reasoning?: string
   } = {}
 ): Promise<void> {
   const { message, textPart } = assistantMessage('', {
     tokens: options.tokens,
     tool: options.tool,
+    tools: options.tools,
     reasoning: options.reasoning
   })
   session.messages.push(message)
@@ -407,6 +413,11 @@ async function runScenario(session: StubSession, incoming: string): Promise<void
   const userText = userTextOf(incoming)
   // 与真实 opencode 一致：user 消息保存完整 prompt（含视图框架），展示层由 timeline 归一化
   session.messages.push(userMessage(incoming))
+  // D1：模拟 prompt ack 后延迟进入 running（此时状态仍未 running，修复不能提前判定完成）
+  if (runningDelayMs > 0) {
+    persist()
+    await delay(runningDelayMs)
+  }
   session.busy = true
   session.outcome = null
   session.interrupted = false
@@ -517,6 +528,16 @@ async function runScenario(session: StubSession, incoming: string): Promise<void
   if (userText.includes('流式占位')) {
     await delay(700)
     await streamAssistant(session, '占位已被首个内容替换，后续继续输出。', { chunks: 2, gap: 140 })
+    return
+  }
+
+  // D1：多文件变化（开发右侧文件列表 5 行滚动/胶囊计数）
+  if (userText.includes('多文件')) {
+    const tools = Array.from({ length: 8 }, (_, index) => ({
+      path: `code/frontend/src/views/Generated${index + 1}.vue`,
+      content: `<template><div>generated ${index + 1}</div></template>\n`
+    }))
+    await streamAssistant(session, '已写入 8 个前端页面文件。', { tools, chunks: 2, gap: 120 })
     return
   }
 

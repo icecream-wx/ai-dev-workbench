@@ -4,7 +4,7 @@
  * 真实 Express + 临时 SQLite/projects；默认不启动 opencode（OPENCODE_AUTO_START=false）。
  *
  * 覆盖：
- * 1. 建应用 → 工作区结构（AGENTS.md/README.md/opencode.json/docs/.opencode/backend）
+ * 1. 建应用 → 工作区结构（AGENTS.md/README.md/opencode.json/docs/.opencode/code/backend/code/frontend）
  * 2. skills/commands 资产就位（SKILL.md 有 name+description；6 个 command）
  * 3. scaffold → docs/requirements/requirements.md（title/template + Epic 骨架，不覆盖）
  * 4. artifacts 解析单需求文档 + entities.json/pages.json（合法/非法）
@@ -137,7 +137,9 @@ async function main(): Promise<void> {
     'docs/requirements',
     'docs/requirements/requirements.md',
     'docs/design',
-    'backend/pom.xml',
+    'docs/capabilities.json',
+    'docs/capabilities/index.md',
+    'code/backend/pom.xml',
     '.opencode/skills/adw-requirements-document/SKILL.md',
     '.opencode/skills/adw-template-req-builtin-prd-lite/SKILL.md',
     '.opencode/skills/adw-template-req-builtin-prd-lite/assets/template.md',
@@ -154,12 +156,41 @@ async function main(): Promise<void> {
     '.opencode/skills/adw-api-design/SKILL.md',
     '.opencode/skills/adw-api-design/scripts/lib/api-design-core.cjs',
     '.opencode/skills/adw-api-design/scripts/validate-api-design.mjs',
-    'frontend/package.json',
-    'frontend/setting.json',
-    'frontend/build/mfp.config.js',
-    'frontend/src/views/AppIndex.vue',
-    'frontend/src/components/PageTemplates/ListPage.vue',
-    'frontend/src/preferences/GlobalPreference.js',
+    'code/frontend/package.json',
+    'code/frontend/setting.json',
+    'code/frontend/build/mfp.config.js',
+    'code/frontend/src/main.js',
+    'code/frontend/src/standalone/index.js',
+    'code/frontend/src/views/index.vue',
+    'code/frontend/src/components/PageTemplates/ListPage.vue',
+    'code/frontend/src/components/PageTemplates/index.js',
+    'code/frontend/src/preferences/GlobalPreference.js',
+    'code/frontend/e2e/account-store.cjs',
+    // 默认能力 eos-dev-kit：skills / plugins / config / scripts / docs / tests / 能力说明
+    '.opencode/skills/eos-development-efficiency/SKILL.md',
+    '.opencode/skills/eos-pm-page-dev/SKILL.md',
+    '.opencode/skills/eos-afcenter-integration/SKILL.md',
+    '.opencode/skills/eos-data-access/SKILL.md',
+    '.opencode/skills/eos-app-validation/SKILL.md',
+    '.opencode/skills/eos-skill-maintenance/SKILL.md',
+    '.opencode/plugins/prohibition-guard.js',
+    '.opencode/plugins/skill-compaction-policy.js',
+    '.opencode/plugins/lib/prohibition-guard.cjs',
+    '.opencode/plugins/lib/tool-source-guard.cjs',
+    '.opencode/plugins/README.md',
+    '.opencode/plugins/config/skill-priority.json',
+    '.opencode/plugins/config/skill-compaction-policy.json',
+    '.opencode/scripts/test-account.cjs',
+    '.opencode/scripts/lib/test-account-store.cjs',
+    '.opencode/docs/tool-usage.md',
+    '.opencode/docs/tool-docs/commands.md',
+    '.opencode/docs/tool-docs/testing-api.md',
+    '.opencode/tests/prohibition-guard.test.cjs',
+    '.opencode/tests/skill-priority.test.cjs',
+    '.opencode/tests/tool-documentation.test.cjs',
+    '.opencode/tests/tool-source-guard.test.cjs',
+    'docs/capabilities/eos-dev-kit/README.md',
+    'docs/capabilities/eos-dev-kit/_manifest.json',
     'docs/design/design-system.json',
     'docs/design/template/enterprise-application-platform/pages/OrganizationUsers.vue',
     'docs/design/template/enterprise-application-platform/structure.css',
@@ -171,6 +202,38 @@ async function main(): Promise<void> {
   assert(!fs.existsSync(path.join(appDir, '.git')), '不应创建 .git')
   assert(!fs.existsSync(path.join(appDir, '.gitignore')), '不应创建 .gitignore')
   assert(!fs.existsSync(path.join(appDir, '.opencode', 'agents')), '不应创建 .opencode/agents')
+  assert(!fs.existsSync(path.join(appDir, 'backend')), '应用根不应再有 backend/')
+  assert(!fs.existsSync(path.join(appDir, 'frontend')), '应用根不应再有 frontend/')
+  assert(!fs.existsSync(path.join(appDir, 'code', 'frontend', 'opencode.json')), '基座不应分发前端 opencode.json')
+  assert(!fs.existsSync(path.join(appDir, 'code', 'backend', 'src', 'com', 'primeton', 'gocom', 'lowcode', 'order')), '基座不应包含业务后端')
+  assert(!fs.existsSync(path.join(appDir, 'code', 'frontend', 'src', 'views', 'config')), '基座不应包含业务前端页面')
+  const smokeAgents = read(path.join(appDir, 'AGENTS.md'))
+  assert(smokeAgents.includes('<!-- adw:base:begin -->'), 'AGENTS 缺少基座区块')
+  assert(
+    smokeAgents.indexOf('<!-- adw:base:begin -->') < smokeAgents.indexOf('<!-- adw:workbench:begin -->'),
+    'AGENTS 基座区块应在工作台区块之前'
+  )
+  assert(smokeAgents.includes('已启用能力：eos-dev-kit'), 'AGENTS 应包含默认能力 eos-dev-kit')
+  const smokeIndex = read(path.join(appDir, 'docs', 'capabilities', 'index.md'))
+  assert(smokeIndex.includes('eos-dev-kit'), '能力索引应包含 eos-dev-kit')
+  assert(smokeIndex.includes('EOS 开发能力套件'), '能力索引应包含能力名称')
+  const smokeSelection = JSON.parse(read(path.join(appDir, 'docs', 'capabilities.json'))) as {
+    capabilities: Array<{ id: string }>
+  }
+  assert(
+    JSON.stringify(smokeSelection.capabilities) === JSON.stringify([{ id: 'eos-dev-kit' }]),
+    `默认能力选择不正确：${JSON.stringify(smokeSelection.capabilities)}`
+  )
+  const smokeKitManifest = JSON.parse(read(path.join(appDir, 'docs', 'capabilities', 'eos-dev-kit', '_manifest.json'))) as {
+    id: string
+    files: Array<{ target: string }>
+  }
+  assert(smokeKitManifest.id === 'eos-dev-kit', '能力受管清单 id 不正确')
+  assert(
+    smokeKitManifest.files.some(file => file.target === '.opencode/skills/eos-development-efficiency/SKILL.md'),
+    '能力受管清单缺少入口 skill'
+  )
+  assert(/MF remote/.test(read(path.join(appDir, 'README.md'))), 'README 应说明前端 MF remote 基座')
 
   // 2. skills / commands 资产
   for (const kind of ['adw-requirements-document', 'adw-design-artifacts', 'adw-api-design', 'adw-frontend-implementation']) {
@@ -192,7 +255,16 @@ async function main(): Promise<void> {
     permission?: { edit?: Record<string, string> }
   }
   assert(opencodeJson.permission?.edit?.['*'] === 'allow', 'opencode.json 缺少 permission.edit "*": allow')
-  assert(opencodeJson.permission?.edit?.['.opencode/skills/**'] === 'deny', 'opencode.json 未拒绝 skills 编辑')
+  for (const managed of [
+    '.opencode/skills/**',
+    '.opencode/commands/**',
+    '.opencode/plugins/**',
+    '.opencode/scripts/**',
+    '.opencode/docs/**',
+    '.opencode/tests/**'
+  ]) {
+    assert(opencodeJson.permission?.edit?.[managed] === 'deny', `opencode.json 未拒绝编辑 ${managed}`)
+  }
 
   // 模板即 skill（一个模板一个 skill）
   const reqSkill = path.join(appDir, '.opencode', 'skills', 'adw-template-req-builtin-prd-lite')
@@ -239,7 +311,7 @@ async function main(): Promise<void> {
     sqlite.close()
   }
 
-  const setting = JSON.parse(read(path.join(appDir, 'frontend', 'setting.json'))) as Record<string, unknown>
+  const setting = JSON.parse(read(path.join(appDir, 'code', 'frontend', 'setting.json'))) as Record<string, unknown>
   assert(setting['app.name'] === 'smoke-app', 'setting.json app.name 应替换为应用 ID')
   const designSummary = JSON.parse(read(path.join(appDir, 'docs', 'design', 'design-system.json'))) as {
     applicationType: string
@@ -319,10 +391,14 @@ async function main(): Promise<void> {
   assert((valid.pages as { pageSets: unknown[] }).pageSets.length === 1, '页面集解析不正确')
   assert((valid.entities as { entities: unknown[] }).entities.length === 1, '实体解析不正确')
 
-  // 4b. 一致性检查 API（应用级 14 项；规则与脚本一致）
+  // 4b. 一致性检查 API（应用级 21 项；规则与脚本一致）
   const fidelity = assertOk(await request('POST', '/apps/smoke-app/design-fidelity', {}), '一致性检查')
-  assert((fidelity.checks as unknown[]).length === 14, '一致性检查应有 14 项')
-  assert((fidelity.summary as { total: number }).total === 14, '一致性检查 summary.total 应为 14')
+  assert((fidelity.checks as unknown[]).length === 21, '一致性检查应有 21 项')
+  assert((fidelity.summary as { total: number }).total === 21, '一致性检查 summary.total 应为 21')
+  const fidelityChecks = (fidelity.checks as Array<{ id: string; status: string }>).map(check => check.id)
+  for (const id of ['app-layout', 'capabilities-doc', 'capability-assets', 'agents-blocks', 'permission-floor', 'base-cleanliness', 'e2e-harness']) {
+    assert(fidelityChecks.includes(id), `一致性检查应包含 ${id}`)
+  }
   assert(
     (fidelity.designSystem as { pack?: string }).pack === 'afcenter-app-templates-v1',
     '一致性检查应回显设计系统 pack'
@@ -432,6 +508,41 @@ async function main(): Promise<void> {
   // 前端 app payload 字段
   const app = assertOk(await request('GET', '/apps/smoke-app-2'), '读取应用二')
   assert((app.app as { requirementTemplateId: string }).requirementTemplateId === 'builtin-prd', '模板删除后 payload 应回退默认')
+  assert((app.app as { base: string | null }).base === 'eos-app', '应用 payload 应返回基座 eos-app')
+  const appCapabilities = (app.app as { capabilities: string[] }).capabilities
+  assert(
+    Array.isArray(appCapabilities) && JSON.stringify(appCapabilities) === JSON.stringify(['eos-dev-kit']),
+    `默认应用 payload capabilities 应为 eos-dev-kit：${JSON.stringify(appCapabilities)}`
+  )
+
+  // C3a：技术基座 / 能力注册表（只读；含 configSchema 与 defaults）
+  const basesPayload = assertOk(await request('GET', '/bases'), '读取技术基座列表')
+  const bases = basesPayload.bases as Array<{
+    id: string
+    runtime: string
+    source: string
+    configSchema: Array<{ key: string; group?: string; type?: string }>
+    secrets: string[]
+  }>
+  const eosBase = bases.find(base => base.id === 'eos-app')
+  assert(Boolean(eosBase), '基座列表应包含 eos-app')
+  assert(eosBase?.runtime === 'eos-9' && eosBase?.source === 'builtin', 'eos-app 应为内置 eos-9 基座')
+  assert(Array.isArray(eosBase?.configSchema) && eosBase.configSchema.length >= 18, '基座 configSchema 应完整')
+  assert(
+    eosBase?.configSchema.some(item => item.key === 'EOS_SYS_KEY' && item.group === 'backend' && item.type === 'secret'),
+    'configSchema 应带 group/type'
+  )
+  assert(eosBase?.secrets.includes('EOS_SYS_KEY') === true, '基座 secrets 应包含 EOS_SYS_KEY')
+  const capabilitiesPayload = assertOk(await request('GET', '/capabilities'), '读取能力列表')
+  assert(
+    JSON.stringify(capabilitiesPayload.defaults) === JSON.stringify(['eos-dev-kit']),
+    `能力 defaults 应为 eos-dev-kit：${JSON.stringify(capabilitiesPayload.defaults)}`
+  )
+  const smokeKit = (capabilitiesPayload.capabilities as Array<{ id: string; referencedApps: string[] }>).find(
+    item => item.id === 'eos-dev-kit'
+  )
+  assert(Boolean(smokeKit), '能力列表应包含 eos-dev-kit')
+  assert(smokeKit?.referencedApps.includes('smoke-app-2') === true, '能力列表应返回引用应用（app_settings 镜像）')
 
   console.log('[smoke:workspace] 全部通过')
 }

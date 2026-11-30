@@ -1,0 +1,9 @@
+{
+  "id": "p0-rules-and-blocks",
+  "title": "AGENTS 受管区块与 P0 权威",
+  "description": "AGENTS.md 保留 base/workbench/capabilities/user 四区块；P0 规则权威 .opencode/plugins/config/skill-priority.json 存在且结构合法。",
+  "expect": {
+    "agentsBlocks": ["base", "workbench", "capabilities", "user"],
+    "skillPriority": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "app-layout",
+  "title": "应用目录布局与页面落点",
+  "description": "新应用必须是 code/backend + code/frontend；应用根不得再出现旧 backend/、frontend/；前端页面落在 code/frontend/src/views/。",
+  "expect": {
+    "files": ["code/backend/pom.xml", "code/frontend/package.json"],
+    "absentPaths": ["backend", "frontend"],
+    "dirsNonEmpty": ["code/frontend/src/views", "code/backend/src"]
+  }
+}

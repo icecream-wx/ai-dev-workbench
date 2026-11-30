@@ -241,6 +241,19 @@ async function sendMessage(page: Page, text: string): Promise<void> {
   throw new Error(`消息未发送成功：${text}`)
 }
 
+/** D2：打开「开发信息」类目详情浮层（一次只开一个；已打开同一行会切换） */
+async function openInfoRow(page: Page, key: 'design' | 'sessions' | 'files' | 'workspace'): Promise<void> {
+  await page.locator(`[data-testid=dev-info-row-${key}]`).click()
+  await page.locator('[data-testid=dev-info-panel]').waitFor({ state: 'visible', timeout: 6000 })
+}
+
+async function closeInfoPanel(page: Page): Promise<void> {
+  const panel = page.locator('[data-testid=dev-info-panel]')
+  if ((await panel.count()) === 0) return
+  await page.locator('[data-testid=dev-info-panel-close]').click()
+  await panel.waitFor({ state: 'hidden', timeout: 6000 }).catch(() => undefined)
+}
+
 async function main(): Promise<void> {
   await startHarness()
   const harnessState = await readState()
@@ -278,6 +291,7 @@ async function main(): Promise<void> {
 
     // ---------- 1b. 设计参考（应用级；无模块下拉） ----------
     check((await page.locator('[data-testid=dev-module-select]').count()) === 0, '1b.1 无模块下拉')
+    await openInfoRow(page, 'design')
     const designRefText = await page.locator('[data-testid=dev-design-ref]').innerText()
     check(designRefText.includes('企业级应用管理平台'), '1b.2 设计参考含应用类型')
     check(designRefText.includes('平台蓝白'), '1b.3 设计参考含视觉风格')
@@ -299,6 +313,88 @@ async function main(): Promise<void> {
     )
     await page.locator('[data-testid=design-template-close]').click()
     await page.locator('[data-testid=design-template-center]').waitFor({ state: 'hidden', timeout: 6000 })
+    await closeInfoPanel(page)
+
+    // ---------- 1c. 右侧「开发信息」单卡 + 4 行 + 详情浮层 ----------
+    check((await page.locator('[data-testid=dev-info-card]').count()) === 1, '1c.1 开发信息单卡存在')
+    for (const id of ['design', 'sessions', 'files', 'workspace']) {
+      check((await page.locator(`[data-testid=dev-info-row-${id}]`).count()) === 1, `1c.2 类目行存在 ${id}`)
+    }
+    check(
+      (await page.locator('[data-testid=dev-info-toggle]').getAttribute('aria-expanded')) === 'true',
+      '1c.3 默认展开'
+    )
+    check((await page.locator('[data-testid=dev-info-panel]').count()) === 0, '1c.4 默认不打开详情')
+    check((await page.locator('[data-testid=dev-design-ref]').count()) === 0, '1c.5 默认不渲染设计正文')
+    const infoCardText = await page.locator('[data-testid=dev-info-card]').innerText()
+    check(
+      ['开发信息', '设计参考', '会话', '文件变化', '工作区'].every(text => infoCardText.includes(text)),
+      `1c.6 单卡含标题与 4 行（${infoCardText.replace(/\s+/g, ' ')}）`
+    )
+    check(
+      (await page.locator('[data-testid=dev-info-row-files]').innerText()).includes('无变化'),
+      '1c.7 文件变化初始「无变化」'
+    )
+
+    await openInfoRow(page, 'files')
+    check((await page.locator('[data-testid=dev-info-panel]').count()) === 1, '1c.8 打开文件详情只一个面板')
+    const filesPanelText = await page.locator('[data-testid=dev-info-panel]').innerText()
+    check(filesPanelText.includes('文件变化'), '1c.9 文件详情标题')
+    check((await page.locator('[data-testid=dev-info-panel-refresh]').count()) === 1, '1c.10 文件详情含刷新')
+    check((await page.locator('[data-testid=dev-info-panel-close]').count()) === 1, '1c.11 文件详情含关闭')
+    check(
+      (await page.locator('[data-testid=dev-info-row-files]').getAttribute('aria-expanded')) === 'true',
+      '1c.12 行 aria-expanded=true'
+    )
+
+    await page.locator('[data-testid=dev-info-row-design]').click()
+    await page.locator('[data-testid=dev-design-ref]').waitFor({ state: 'visible', timeout: 6000 })
+    check((await page.locator('[data-testid=dev-info-panel]').count()) === 1, '1c.13 切换后仍只一个面板')
+    check((await page.locator('[data-testid=dev-file-changes]').count()) === 0, '1c.14 切换后旧内容隐藏')
+    check(
+      (await page.locator('[data-testid=dev-info-panel]').innerText()).includes('设计参考'),
+      '1c.15 面板标题切换为设计参考'
+    )
+    check(
+      (await page.locator('[data-testid=dev-info-row-design]').getAttribute('aria-expanded')) === 'true',
+      '1c.16 design 行展开'
+    )
+    check(
+      (await page.locator('[data-testid=dev-info-row-files]').getAttribute('aria-expanded')) === 'false',
+      '1c.17 files 行收起'
+    )
+
+    await page.keyboard.press('Escape')
+    await page.locator('[data-testid=dev-info-panel]').waitFor({ state: 'hidden', timeout: 6000 })
+    check(true, '1c.18 Esc 关闭详情')
+
+    await openInfoRow(page, 'workspace')
+    await page.mouse.click(300, 300)
+    await page.locator('[data-testid=dev-info-panel]').waitFor({ state: 'hidden', timeout: 6000 })
+    check(true, '1c.19 点击浮层外关闭')
+
+    await openInfoRow(page, 'sessions')
+    check(
+      (await page.locator('[data-testid=dev-info-panel]').innerText()).includes('会话'),
+      '1c.20 会话详情标题'
+    )
+    await page.locator('[data-testid=dev-info-panel-close]').click()
+    await page.locator('[data-testid=dev-info-panel]').waitFor({ state: 'hidden', timeout: 6000 })
+    check(true, '1c.21 × 关闭详情')
+
+    await page.locator('[data-testid=dev-info-toggle]').click()
+    check(
+      (await page.locator('[data-testid=dev-info-toggle]').getAttribute('aria-expanded')) === 'false',
+      '1c.22 主卡收起'
+    )
+    check((await page.locator('[data-testid=dev-info-row-files]').count()) === 0, '1c.23 收起后类目行隐藏')
+    const infoCapsule = await page.locator('[data-testid=dev-info-card]').innerText()
+    check(
+      infoCapsule.includes('开发信息') && infoCapsule.includes('未开始') && infoCapsule.includes('0 文件'),
+      `1c.24 收起只保留胶囊行（${infoCapsule.replace(/\s+/g, ' ')}）`
+    )
+    await page.locator('[data-testid=dev-info-toggle]').click()
+    check((await page.locator('[data-testid=dev-info-row-files]').count()) === 1, '1c.25 再展开恢复类目行')
 
     // ---------- 2. 开始开发 → 流式/工具/文件变化 ----------
     await page.locator('[data-testid=dev-start-btn]').click()
@@ -318,8 +414,10 @@ async function main(): Promise<void> {
     check(!firstUserBubble.includes('当前视图：'), '2.3 用户气泡不含视图框架')
     check(!firstUserBubble.includes('用户消息：'), '2.4 用户气泡不含 framing marker')
     check(firstUserBubble.trim() === firstPrompt.trim(), '2.5 用户气泡与输入一致')
+    await openInfoRow(page, 'files')
     const fileChanges = await page.locator('[data-testid=dev-file-changes]').innerText()
     check(fileChanges.includes('docs/requirements/'), '2.6 文件变化列出写入文件')
+    await closeInfoPanel(page)
     await waitFor(
       async () => (await page.locator('[data-testid=dev-status]').innerText()).includes('本轮完成'),
       10000,
@@ -359,6 +457,7 @@ async function main(): Promise<void> {
     check(uiCheckContent.includes('product-list'), '2b.23 ui-check 含设计页面')
     check(uiCheckContent.includes('productCode、productName、status'), '2b.24 ui-check 含字段/列')
     check(uiCheckContent.includes('## 实现前') && uiCheckContent.includes('## 实现后'), '2b.25 ui-check 含前后对照表')
+    await openInfoRow(page, 'design')
     await waitFor(
       async () => (await page.locator('[data-testid=dev-ui-check-status]').innerText()) === '已生成未填',
       8000,
@@ -367,6 +466,7 @@ async function main(): Promise<void> {
     check(true, '2b.26 开发视图显示 ui-check 状态')
     const uiCheckPendingSkeleton = await page.locator('[data-testid=dev-ui-check-pending]').innerText()
     check(uiCheckPendingSkeleton.includes('实现前'), `2b.27 已生成未填时提示先填对照表（${uiCheckPendingSkeleton}）`)
+    await closeInfoPanel(page)
 
     // ---------- 3. 慢速流式 ----------
     await sendMessage(page, '慢速输出开发说明')
@@ -408,19 +508,72 @@ async function main(): Promise<void> {
     )
     check(true, '3b.2 首个内容替换占位')
 
-    // ---------- 3c. reasoning 折叠块 ----------
+    // ---------- 3c. reasoning 默认隐藏 + 开关后折叠可见 ----------
     await sendMessage(page, '思考过程：整理开发计划')
+    await waitFor(
+      async () => (await page.locator('[data-testid=dev-timeline]').innerText()).includes('已阅读工作区产物'),
+      10000,
+      'reasoning 轮次回复到达'
+    )
+    const reasoningToggle = page.locator('[data-testid=dev-reasoning-toggle]')
+    check((await reasoningToggle.getAttribute('aria-pressed')) === 'false', '3c.1 思考默认关闭')
+    check((await page.locator('[data-testid=dev-reasoning]').count()) === 0, '3c.2 默认不渲染思考原文（不出现英文）')
+    await reasoningToggle.click()
+    check((await reasoningToggle.getAttribute('aria-pressed')) === 'true', '3c.3 打开显示思考开关')
     const reasoning = page.locator('[data-testid=dev-reasoning]').last()
     await reasoning.waitFor({ state: 'visible', timeout: 8000 })
+    check(
+      (await reasoning.evaluate(element => element.hasAttribute('open'))) === false,
+      '3c.4 思考块默认折叠'
+    )
+    const reasoningSummary = await reasoning.locator('summary').innerText()
+    check(reasoningSummary.includes('思考') && reasoningSummary.includes('模型原文'), `3c.5 思考标题（${reasoningSummary}）`)
+    await reasoning.locator('summary').click()
+    check((await reasoning.evaluate(element => element.hasAttribute('open'))) === true, '3c.6 展开后可见')
     const reasoningText = await reasoning.evaluate(element => element.textContent || '')
-    check(reasoningText.includes('先读工作区产物'), '3c.1 reasoning 内容')
-    check((await reasoning.locator('summary').innerText()).includes('思考'), '3c.2 reasoning 标题')
+    check(reasoningText.includes('先读工作区产物'), '3c.7 reasoning 原文内容')
+    check(reasoningText.includes('模型原文可能为英文'), '3c.8 折叠块含原文语言提示')
+    await reasoningToggle.click()
+    check((await page.locator('[data-testid=dev-reasoning]').count()) === 0, '3c.9 再次关闭后不渲染')
     await waitFor(
       async () => (await page.locator('[data-testid=dev-status]').innerText()).includes('本轮完成'),
       10000,
       'reasoning 轮次完成'
     )
-    check(true, '3c.3 reasoning 轮次完成')
+    check(true, '3c.10 reasoning 轮次完成')
+
+    // ---------- 3c-2. 文件变化：单卡行摘要 + 详情全量滚动 + +A -D + 刷新 ----------
+    await sendMessage(page, '多文件：写入多个前端页面')
+    await openInfoRow(page, 'files')
+    await waitFor(
+      async () => (await page.locator('[data-testid=dev-file-changes] li').count()) >= 8,
+      15000,
+      '多文件写入后文件列表出现 ≥8 条'
+    )
+    const fileRowText = await page.locator('[data-testid=dev-info-row-files]').innerText()
+    check(/\d+ 个文件/.test(fileRowText), `3c-2.1 主卡行显示文件数（${fileRowText.replace(/\s+/g, ' ')}）`)
+    check(/\+\d+/.test(fileRowText), `3c-2.1b 主卡行显示 +A（${fileRowText.replace(/\s+/g, ' ')}）`)
+    const multiFilesPanelText = await page.locator('[data-testid=dev-info-panel]').innerText()
+    check(/\+[1-9]\d*/.test(multiFilesPanelText), '3c-2.2 详情显示 +A -D 汇总')
+    const deltaCount = await page.locator('[data-testid=dev-file-changes] .file-delta').count()
+    check(deltaCount >= 8, `3c-2.2b 逐文件行数可见（${deltaCount} 行）`)
+    const fileBox = await page.locator('[data-testid=dev-file-changes]').evaluate(element => ({
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight
+    }))
+    check(fileBox.scrollHeight > fileBox.clientHeight, `3c-2.3 超过可视高度时列表可滚动（${fileBox.scrollHeight}/${fileBox.clientHeight}）`)
+    check(fileBox.clientHeight > 0 && fileBox.clientHeight <= 260, `3c-2.4 列表高度受控（${fileBox.clientHeight}px）`)
+    check((await page.locator('[data-testid=dev-info-panel-refresh]').count()) === 1, '3c-2.5 文件详情含刷新按钮')
+    await page.locator('[data-testid=dev-info-panel-refresh]').click()
+    await page.locator('[data-testid=dev-info-panel]').waitFor({ state: 'visible', timeout: 6000 })
+    check((await page.locator('[data-testid=dev-file-changes] li').count()) >= 8, '3c-2.6 刷新后列表仍全量')
+    await closeInfoPanel(page)
+    await waitFor(
+      async () => (await page.locator('[data-testid=dev-status]').innerText()).includes('本轮完成'),
+      10000,
+      '多文件轮次完成'
+    )
+    check(true, '3c-2.7 多文件轮次完成')
 
     // ---------- 3d. 失败：占位替换为失败标记 ----------
     await sendMessage(page, '触发失败')
@@ -590,6 +743,26 @@ async function main(): Promise<void> {
         check(
           aside !== null && aside.x > item.width / 2 && aside.x + aside.width <= item.width + 1,
           `${item.width}/${item.theme} 信息抽屉展开位置`
+        )
+        await matrixPage.locator('[data-testid=dev-info-row-files]').click()
+        await matrixPage.locator('[data-testid=dev-info-panel]').waitFor({ state: 'visible', timeout: 6000 })
+        const infoDrawer = await matrixPage.locator('[data-testid=dev-info-panel]').boundingBox()
+        check(
+          infoDrawer !== null && infoDrawer.x + infoDrawer.width >= item.width - 1 && infoDrawer.width > 300,
+          `${item.width}/${item.theme} 开发信息详情右侧抽屉`
+        )
+        check(
+          (await matrixPage.locator('[data-testid=dev-info-mask]').count()) === 1,
+          `${item.width}/${item.theme} 开发信息抽屉含遮罩`
+        )
+        await matrixPage.keyboard.press('Escape')
+        await delay(200)
+        const asideStill = await matrixPage.locator('.dev-side').boundingBox()
+        check(
+          (await matrixPage.locator('[data-testid=dev-info-panel]').count()) === 0 &&
+            asideStill !== null &&
+            asideStill.x >= 0,
+          `${item.width}/${item.theme} Esc 先关闭详情浮层（抽屉保留）`
         )
         await matrixPage.keyboard.press('Escape')
         await delay(300)

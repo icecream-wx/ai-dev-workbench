@@ -466,7 +466,7 @@ async function main(): Promise<void> {
       await delay(500)
       await capture(desktop.page, 'ui3b-dev-1440.png', '开发视图 · 开始卡 + 侧栏分组（1440）')
       await assertCard(desktop.page, '.start-card', '开发开始卡')
-      await assertCard(desktop.page, '.dev-side > section', '开发侧栏分组卡')
+      await assertCard(desktop.page, '.dev-info-card', '开发信息卡')
     } finally {
       await desktop.close()
     }

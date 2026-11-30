@@ -8,7 +8,10 @@
  * 只读工作区文件，不执行代码、不写文件、不做截图比对；缺失文件降级为 warn/fail，
  * 不因文件缺失抛错。输出字段固定：id/label/status/evidence(+hint)。
  *
- * D2：14 项（新增 `api-design` 接口设计文档，第 14 项）。
+ * - D2：14 项设计一致性检查（含 `api-design` 接口设计文档）；
+ * - C4：新增 7 项能力/平台检查（`app-layout`、`capabilities-doc`、`capability-assets`、
+ *   `agents-blocks`、`permission-floor`、`base-cleanliness`、`e2e-harness`），共 **21 项**。
+ *   新增 7 项**只可能 pass/warn**（旧应用不因新增项升级为 fail），且在「无设计」分支同样执行。
  */
 'use strict'
 
@@ -33,6 +36,47 @@ const FORM_TYPES = new Set(['form'])
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.cache', 'coverage'])
 const MAX_EVIDENCE = 5
 const UI_CHECK_FILE = 'docs/design/ui-check.md'
+const AGENTS_BLOCK_BEGIN = {
+  base: '<!-- adw:base:begin -->',
+  workbench: '<!-- adw:workbench:begin -->',
+  capabilities: '<!-- adw:capabilities:begin -->',
+  user: '<!-- adw:user:begin -->'
+}
+/** 受管目录的编辑底线（opencode.json permission.edit 必须为 deny） */
+const MANAGED_EDIT_KEYS = [
+  '.opencode/skills/**',
+  '.opencode/commands/**',
+  '.opencode/plugins/**',
+  '.opencode/scripts/**',
+  '.opencode/docs/**',
+  '.opencode/tests/**'
+]
+/** 基座静态扫描：禁用业务/演示标识 */
+const BASE_FORBIDDEN_IDENTIFIERS = [
+  'MaterialFileController',
+  'BusinessOwnerConfig',
+  'PmSelectors',
+  '01-supplier-order-ddl',
+  '02-test-data',
+  'EffectProbeDashboard'
+]
+/** 基座静态扫描：禁入目录（.git 也跳过） */
+const BASE_SKIP_DIRS = new Set(['node_modules', 'dist', 'target', '.auth', 'artifacts', 'reports', '.git'])
+/** 基座静态扫描：真实凭据形态（32 位 hex、内网 192.168.x.x） */
+const BASE_CREDENTIAL_PATTERNS = [
+  { label: '32 位 hex', pattern: /\b[0-9a-f]{32}\b/ },
+  { label: '内网 IP 192.168.x.x', pattern: /192\.168\.\d{1,3}\.\d{1,3}/ }
+]
+/** eos-app 基座的 e2e 底座文件 */
+const E2E_BASE_FILES = ['code/frontend/e2e/README.md', 'code/frontend/e2e/account-store.cjs']
+
+function isDirectory(dir) {
+  try {
+    return fs.statSync(dir).isDirectory()
+  } catch {
+    return false
+  }
+}
 
 function asRecord(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : null
@@ -311,7 +355,7 @@ function normalizePages(pagesData, system, appDir) {
 }
 
 function collectFrontend(appDir) {
-  const srcDir = path.join(appDir, 'frontend', 'src')
+  const srcDir = path.join(appDir, 'code', 'frontend', 'src')
   if (!exists(srcDir)) {
     return { exists: false, srcDir: rel(appDir, srcDir), files: [], usageFiles: [], views: [], router: null }
   }
@@ -321,20 +365,25 @@ function collectFrontend(appDir) {
   const views = files.filter(item => {
     if (!/\.vue$/i.test(item.rel)) return false
     if (item.rel.includes('components/PageTemplates/')) return false
+    // 基座自证：开发导航页与 views/components 基础组件不是业务页面实现
+    if (item.rel.endsWith('/src/views/index.vue')) return false
+    if (item.rel.includes('/src/views/components/')) return false
     const base = path.basename(item.rel)
     return base !== 'App.vue' && base !== 'AppIndex.vue'
   })
   const usageFiles = files.filter(item => {
     if (item.rel.includes('components/PageTemplates/')) return false
-    if (item.rel.endsWith('/views/AppIndex.vue') || item.rel === 'frontend/src/views/AppIndex.vue') return false
+    if (item.rel.endsWith('/views/AppIndex.vue') || item.rel === 'code/frontend/src/views/AppIndex.vue') return false
+    if (item.rel.endsWith('/src/views/index.vue')) return false
+    if (item.rel.includes('/src/views/components/')) return false
     if (item.rel.endsWith('/preferences/GlobalPreference.js')) return false
     return true
   })
   const routerCandidates = [
-    'frontend/src/router/index.js',
-    'frontend/src/router/index.ts',
-    'frontend/src/router/index.mjs',
-    'frontend/src/router.js'
+    'code/frontend/src/router/index.js',
+    'code/frontend/src/router/index.ts',
+    'code/frontend/src/router/index.mjs',
+    'code/frontend/src/router.js'
   ]
   let router = null
   for (const candidate of routerCandidates) {
@@ -633,7 +682,7 @@ function implementationCheck(pages, frontend) {
       label: '实现视图/路由',
       status: 'fail',
       evidence: `缺少 ${frontend.srcDir}/（无法检查前端实现）`,
-      hint: '新应用应从 templates/afc-remote 生成 frontend/；确认应用设计系统已配置。'
+      hint: '新应用应从 templates/bases/eos-app 生成 code/frontend/；确认应用设计系统已配置。'
     }
   }
   if (!pages.length) {
@@ -658,7 +707,7 @@ function implementationCheck(pages, frontend) {
   }
   const parts = [`视图匹配 ${matched.length}/${pages.length}`, routes.file ? `路由 ${routes.count} 条` : '未找到路由文件']
   if (unmatched.length) {
-    const candidates = frontend.views.slice(0, 6).map(item => item.rel.replace(/^frontend\/src\//, ''))
+    const candidates = frontend.views.slice(0, 6).map(item => item.rel.replace(/^code\/frontend\/src\//, ''))
     return {
       id: 'implementation',
       label: '实现视图/路由',
@@ -666,7 +715,7 @@ function implementationCheck(pages, frontend) {
       evidence: `${parts.join('；')}；未匹配：${clipList(unmatched.map(page => page.id))}${
         candidates.length ? `；候选视图：${candidates.join('、')}` : ''
       }`,
-      hint: '按蓝图复制到 frontend/src/views/，并在 router/index.js 挂载；文件名/id 未能自动判断属于正常情况。'
+      hint: '按蓝图复制到 code/frontend/src/views/，并在 router/index.js 挂载；文件名/id 未能自动判断属于正常情况。'
     }
   }
   if (!routesReady) {
@@ -675,7 +724,7 @@ function implementationCheck(pages, frontend) {
       label: '实现视图/路由',
       status: 'warn',
       evidence: `${parts.join('；')}；视图文件已找到但路由疑似未注册`,
-      hint: '在 frontend/src/router/index.js 增加页面路由（或由宿主菜单挂载）。'
+      hint: '在 code/frontend/src/router/index.js 增加页面路由（或由宿主菜单挂载）。'
     }
   }
   return {
@@ -690,7 +739,7 @@ function implementationCheck(pages, frontend) {
 
 function pageTemplatesCheck(frontend) {
   if (!frontend.exists) {
-    return { id: 'page-templates', label: 'PageTemplates', status: 'warn', evidence: '缺少 frontend/src，未检查' }
+    return { id: 'page-templates', label: 'PageTemplates', status: 'warn', evidence: '缺少 code/frontend/src，未检查' }
   }
   const found = new Set()
   let importsTemplates = false
@@ -706,7 +755,7 @@ function pageTemplatesCheck(frontend) {
       label: 'PageTemplates',
       status: 'warn',
       evidence: '未发现 PageTemplates 导入/使用',
-      hint: '列表/树/表单优先使用 frontend/src/components/PageTemplates/。'
+      hint: '列表/树/表单优先使用 code/frontend/src/components/PageTemplates/。'
     }
   }
   return {
@@ -719,7 +768,7 @@ function pageTemplatesCheck(frontend) {
 
 function pmComponentsCheck(frontend) {
   if (!frontend.exists) {
-    return { id: 'pm-components', label: 'pm-* 组件', status: 'warn', evidence: '缺少 frontend/src，未检查' }
+    return { id: 'pm-components', label: 'pm-* 组件', status: 'warn', evidence: '缺少 code/frontend/src，未检查' }
   }
   const tags = new Set()
   for (const file of frontend.usageFiles) {
@@ -748,7 +797,7 @@ function formDialogCheck(pages, frontend) {
     return { id: 'form-dialog', label: '表单弹窗/FormSection', status: 'pass', evidence: '无表单页' }
   }
   if (!frontend.exists) {
-    return { id: 'form-dialog', label: '表单弹窗/FormSection', status: 'warn', evidence: '缺少 frontend/src，未检查表单页' }
+    return { id: 'form-dialog', label: '表单弹窗/FormSection', status: 'warn', evidence: '缺少 code/frontend/src，未检查表单页' }
   }
   const problems = []
   for (const page of formPages) {
@@ -784,7 +833,7 @@ function autoHeightCheck(pages, frontend) {
     return { id: 'auto-height', label: '列表 v-auto-height', status: 'pass', evidence: '无列表页' }
   }
   if (!frontend.exists) {
-    return { id: 'auto-height', label: '列表 v-auto-height', status: 'warn', evidence: '缺少 frontend/src，未检查列表页' }
+    return { id: 'auto-height', label: '列表 v-auto-height', status: 'warn', evidence: '缺少 code/frontend/src，未检查列表页' }
   }
   const problems = []
   for (const page of listPages) {
@@ -814,7 +863,7 @@ function autoHeightCheck(pages, frontend) {
 
 function globalPreferenceCheck(frontend) {
   if (!frontend.exists) {
-    return { id: 'global-preference', label: 'GlobalPreference', status: 'warn', evidence: '缺少 frontend/src，未检查' }
+    return { id: 'global-preference', label: 'GlobalPreference', status: 'warn', evidence: '缺少 code/frontend/src，未检查' }
   }
   const hit = frontend.usageFiles.find(file => /GlobalPreference/.test(file.text))
   if (!hit) {
@@ -823,20 +872,20 @@ function globalPreferenceCheck(frontend) {
       label: 'GlobalPreference',
       status: 'warn',
       evidence: '未发现 GlobalPreference 导入/使用',
-      hint: '统一导入 src/preferences/GlobalPreference.js；预设只在页面 computed 合并。'
+      hint: '统一导入 code/frontend/src/preferences/GlobalPreference.js；预设只在页面 computed 合并。'
     }
   }
   return {
     id: 'global-preference',
     label: 'GlobalPreference',
     status: 'pass',
-    evidence: `已引用：${hit.rel.replace(/^frontend\/src\//, '')}`
+    evidence: `已引用：${hit.rel.replace(/^code\/frontend\/src\//, '')}`
   }
 }
 
 function styleImportsCheck(frontend) {
   if (!frontend.exists) {
-    return { id: 'style-imports', label: '结构/风格导入', status: 'warn', evidence: '缺少 frontend/src，未检查' }
+    return { id: 'style-imports', label: '结构/风格导入', status: 'warn', evidence: '缺少 code/frontend/src，未检查' }
   }
   const hits = frontend.usageFiles.filter(file =>
     /(structure\.css|shared\.css|styles\/style\.css|visual-style-)/.test(file.text)
@@ -848,7 +897,7 @@ function styleImportsCheck(frontend) {
       label: '结构/风格导入',
       status: 'warn',
       evidence: '未发现 structure.css/style.css/shared.css 导入或 visual-style-* 使用',
-      hint: '把 docs/design/template 的结构/风格接入 frontend（或由宿主提供），保持蓝图视觉基准。'
+      hint: '把 docs/design/template 的结构/风格接入 code/frontend（或由宿主提供），保持蓝图视觉基准。'
     }
   }
   return {
@@ -856,7 +905,7 @@ function styleImportsCheck(frontend) {
     label: '结构/风格导入',
     status: 'pass',
     evidence: `命中 ${hits.length} 个文件${visual ? '（含 visual-style-*）' : ''}：${clipList(
-      hits.map(file => file.rel.replace(/^frontend\/src\//, '')),
+      hits.map(file => file.rel.replace(/^code\/frontend\/src\//, '')),
       3
     )}`
   }
@@ -1002,6 +1051,400 @@ function apiDesignCheck(appDir) {
   }
 }
 
+/* ---------- C4：能力/平台检查（只可能 pass/warn；与设计无关，无设计分支也执行） ---------- */
+
+function readCapabilitySelection(appDir) {
+  const file = path.join(appDir, 'docs', 'capabilities.json')
+  if (!exists(file)) return { exists: false, file: rel(appDir, file), error: '', baseId: '', capabilities: [] }
+  let parsed
+  try {
+    parsed = JSON.parse(readText(file))
+  } catch (error) {
+    return {
+      exists: true,
+      file: rel(appDir, file),
+      error: error instanceof Error ? error.message : String(error),
+      baseId: '',
+      capabilities: []
+    }
+  }
+  const record = asRecord(parsed)
+  if (!record) {
+    return { exists: true, file: rel(appDir, file), error: '根节点不是对象', baseId: '', capabilities: [] }
+  }
+  const base = asRecord(record.base)
+  const capabilities = []
+  let error = ''
+  if (record.capabilities !== undefined) {
+    if (!Array.isArray(record.capabilities)) error = 'capabilities 不是数组'
+    else {
+      for (const item of record.capabilities) {
+        const entry = asRecord(item)
+        const id = text(entry?.id)
+        if (id && !capabilities.includes(id)) capabilities.push(id)
+      }
+    }
+  }
+  return {
+    exists: true,
+    file: rel(appDir, file),
+    error,
+    baseId: text(base?.id) || 'eos-app',
+    capabilities
+  }
+}
+
+/** docs/capabilities 下带 _manifest.json 的能力目录 */
+function managedCapabilityDirs(appDir) {
+  const root = path.join(appDir, 'docs', 'capabilities')
+  if (!isDirectory(root)) return []
+  let entries = []
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  const dirs = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    if (!exists(path.join(root, entry.name, '_manifest.json'))) continue
+    dirs.push(entry.name)
+  }
+  return dirs.sort()
+}
+
+function safeAppRelative(target) {
+  const normalized = String(target ?? '').replace(/\\/g, '/')
+  if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return false
+  return normalized.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+/** 1/7：应用目录布局（code/backend|code/frontend；应用根无旧 backend/、frontend/） */
+function appLayoutCheck(appDir) {
+  const missing = []
+  if (!exists(path.join(appDir, 'code', 'backend', 'pom.xml'))) missing.push('code/backend/pom.xml')
+  if (!exists(path.join(appDir, 'code', 'frontend', 'package.json'))) missing.push('code/frontend/package.json')
+  const legacy = ['backend', 'frontend'].filter(dir => isDirectory(path.join(appDir, dir)))
+  const problems = []
+  if (missing.length) problems.push(`缺少 ${missing.join('、')}`)
+  if (legacy.length) problems.push(`应用根仍存在旧目录：${legacy.map(item => `${item}/`).join('、')}`)
+  if (problems.length) {
+    return {
+      id: 'app-layout',
+      label: '应用目录布局',
+      status: 'warn',
+      evidence: problems.join('；'),
+      hint: '新应用由基座生成 code/backend 与 code/frontend；旧 backend/、frontend/ 目录不迁移（只报告）。'
+    }
+  }
+  return {
+    id: 'app-layout',
+    label: '应用目录布局',
+    status: 'pass',
+    evidence: 'code/backend/pom.xml 与 code/frontend/package.json 存在；应用根无 backend/、frontend/'
+  }
+}
+
+/** 2/7：能力选择文件与受管目录/索引一致 */
+function capabilitiesDocCheck(appDir, selection) {
+  if (!selection.exists) {
+    return {
+      id: 'capabilities-doc',
+      label: '能力选择文件',
+      status: 'warn',
+      evidence: '缺少 docs/capabilities.json',
+      hint: '旧应用不迁移（工作台对旧应用只读）；新应用由工作台生成选择文件与能力索引。'
+    }
+  }
+  const problems = []
+  if (selection.error) problems.push(`${selection.file} 无法解析：${selection.error}`)
+  const dirs = managedCapabilityDirs(appDir)
+  const missingDirs = selection.capabilities.filter(id => !dirs.includes(id))
+  const extraDirs = dirs.filter(id => !selection.capabilities.includes(id))
+  if (missingDirs.length) problems.push(`缺少受管目录 docs/capabilities/<id>/_manifest.json：${clipList(missingDirs)}`)
+  if (extraDirs.length) problems.push(`存在未选择的能力目录：${clipList(extraDirs)}`)
+  const indexFile = path.join(appDir, 'docs', 'capabilities', 'index.md')
+  if (!exists(indexFile)) {
+    problems.push('缺少 docs/capabilities/index.md')
+  } else {
+    const indexText = readText(indexFile)
+    const missingIds = selection.capabilities.filter(id => !indexText.includes(id))
+    if (missingIds.length) problems.push(`index.md 未列出：${clipList(missingIds)}`)
+  }
+  if (problems.length) {
+    return {
+      id: 'capabilities-doc',
+      label: '能力选择文件',
+      status: 'warn',
+      evidence: `${selection.file}（基座 ${selection.baseId || '未知'}，能力 ${selection.capabilities.length} 个）；${problems.join('；')}`,
+      hint: '由工作台能力中心/应用能力同步选择文件、受管目录与 index.md；只报告，不自动改写。'
+    }
+  }
+  return {
+    id: 'capabilities-doc',
+    label: '能力选择文件',
+    status: 'pass',
+    evidence: `${selection.file} · 基座 ${selection.baseId} · 能力 ${
+      selection.capabilities.length ? selection.capabilities.join('、') : '无'
+    }；受管目录与 index.md 一致`
+  }
+}
+
+/** 3/7：受管资产文件存在且 hash 一致 */
+function capabilityAssetsCheck(appDir, selection) {
+  if (!selection.exists || !selection.capabilities.length) {
+    return {
+      id: 'capability-assets',
+      label: '能力受管资产',
+      status: 'pass',
+      evidence: selection.exists ? '未启用能力' : '未启用能力（无 docs/capabilities.json）'
+    }
+  }
+  let totalFiles = 0
+  const problems = []
+  for (const id of selection.capabilities) {
+    const manifestFile = path.join(appDir, 'docs', 'capabilities', id, '_manifest.json')
+    if (!exists(manifestFile)) {
+      problems.push(`${id}（清单缺失）`)
+      continue
+    }
+    const manifest = asRecord(readJson(manifestFile))
+    if (
+      !manifest ||
+      manifest.managed !== true ||
+      manifest.kind !== 'capability' ||
+      text(manifest.id) !== id ||
+      !Array.isArray(manifest.files)
+    ) {
+      problems.push(`${id}（清单损坏：managed/kind/id/files 不合法）`)
+      continue
+    }
+    const files = asArray(manifest.files)
+    let fileProblems = 0
+    for (const entry of files) {
+      const file = asRecord(entry)
+      const target = text(file?.target)
+      const expected = text(file?.sha256)
+      totalFiles += 1
+      if (!target || !safeAppRelative(target)) {
+        problems.push(`${id}:${target || '(空路径)'}（路径非法）`)
+        fileProblems += 1
+        continue
+      }
+      const full = path.join(appDir, target)
+      if (!exists(full) || !fs.statSync(full).isFile()) {
+        problems.push(`${target}（文件缺失）`)
+        fileProblems += 1
+        continue
+      }
+      if (!expected || sha256Buffer(fs.readFileSync(full)) !== expected) {
+        problems.push(`${target}（sha256 不一致）`)
+        fileProblems += 1
+      }
+    }
+    if (fileProblems) problems.push(`${id} 共 ${fileProblems}/${files.length} 个文件待确认`)
+  }
+  if (problems.length) {
+    return {
+      id: 'capability-assets',
+      label: '能力受管资产',
+      status: 'warn',
+      evidence: `${selection.capabilities.length} 个能力 · ${totalFiles} 个受管文件；${clipList(problems)}`,
+      hint: '受管副本由工作台同步；被修改的文件会被保留（不自动覆盖）。可在应用能力/能力中心重新同步。'
+    }
+  }
+  return {
+    id: 'capability-assets',
+    label: '能力受管资产',
+    status: 'pass',
+    evidence: `${selection.capabilities.length} 个能力 · ${totalFiles} 个受管文件均存在且 sha256 一致`
+  }
+}
+
+/** 4/7：AGENTS 受管区块 + P0 权威文件 */
+function agentsBlocksCheck(appDir, selection) {
+  const content = readText(path.join(appDir, 'AGENTS.md'))
+  const missingBlocks = Object.keys(AGENTS_BLOCK_BEGIN).filter(block => !content.includes(AGENTS_BLOCK_BEGIN[block]))
+  const problems = []
+  if (missingBlocks.length) problems.push(`缺少受管区块：${missingBlocks.join('、')}`)
+  if (selection.capabilities.length && !exists(path.join(appDir, '.opencode', 'plugins', 'config', 'skill-priority.json'))) {
+    problems.push('缺少 .opencode/plugins/config/skill-priority.json（P0 权威）')
+  }
+  if (problems.length) {
+    return {
+      id: 'agents-blocks',
+      label: 'AGENTS 受管区块',
+      status: 'warn',
+      evidence: `AGENTS.md：${problems.join('；')}`,
+      hint: '新应用 AGENTS.md 含 base/workbench/capabilities/user 四区块；P0 规则权威为 skill-priority.json（不在 AGENTS 复制全文）。'
+    }
+  }
+  return {
+    id: 'agents-blocks',
+    label: 'AGENTS 受管区块',
+    status: 'pass',
+    evidence: `AGENTS.md 含 base/workbench/capabilities/user 四区块${
+      selection.capabilities.length ? '；P0 权威 skill-priority.json 存在' : ''
+    }`
+  }
+}
+
+/** 5/7：opencode.json 受管目录编辑底线 */
+function permissionFloorCheck(appDir) {
+  const file = path.join(appDir, 'opencode.json')
+  if (!exists(file)) {
+    return {
+      id: 'permission-floor',
+      label: '受管目录编辑底线',
+      status: 'warn',
+      evidence: '缺少 opencode.json',
+      hint: '新应用 opencode.json 对 .opencode/{skills,commands,plugins,scripts,docs,tests}/** 设置 permission.edit=deny。'
+    }
+  }
+  const permission = asRecord(asRecord(readJson(file))?.permission)
+  const edit = asRecord(permission?.edit)
+  const bad = edit ? MANAGED_EDIT_KEYS.filter(key => text(edit[key]) !== 'deny') : [...MANAGED_EDIT_KEYS]
+  if (bad.length) {
+    return {
+      id: 'permission-floor',
+      label: '受管目录编辑底线',
+      status: 'warn',
+      evidence: `opencode.json permission.edit 未拒绝：${bad.join('、')}`,
+      hint: '受管目录只应 deny 编辑（读/执行不限）；由工作台合并底线，能力不得放宽。'
+    }
+  }
+  return {
+    id: 'permission-floor',
+    label: '受管目录编辑底线',
+    status: 'pass',
+    evidence: `opencode.json 对 ${MANAGED_EDIT_KEYS.length} 条受管目录 permission.edit=deny`
+  }
+}
+
+function scanBaseFile(file, baseDir) {
+  const hits = []
+  const content = readText(file)
+  if (!content) return hits
+  const relative = path.relative(baseDir, file).replace(/\\/g, '/')
+  for (const identifier of BASE_FORBIDDEN_IDENTIFIERS) {
+    if (content.includes(identifier)) hits.push({ file: relative, type: `标识 ${identifier}` })
+  }
+  for (const { label, pattern } of BASE_CREDENTIAL_PATTERNS) {
+    if (pattern.test(content)) hits.push({ file: relative, type: `凭据形态 ${label}` })
+  }
+  return hits
+}
+
+function scanBaseDirectory(baseDir) {
+  const hits = []
+  const visit = directory => {
+    let entries = []
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (BASE_SKIP_DIRS.has(entry.name)) continue
+      const full = path.join(directory, entry.name)
+      if (entry.isDirectory()) visit(full)
+      else if (entry.isFile()) hits.push(...scanBaseFile(full, baseDir))
+    }
+  }
+  visit(baseDir)
+  return hits
+}
+
+/** 6/7：基座静态清洁度（仅 baseDir 提供时扫描） */
+function baseCleanlinessCheck(baseDir) {
+  if (!baseDir) {
+    return {
+      id: 'base-cleanliness',
+      label: '基座清洁度',
+      status: 'warn',
+      evidence: '未提供基座目录，未检查',
+      hint: 'API 由注册表传当前基座目录；CLI 可加 --base <基座目录> 检查基座无业务样例/真实凭据。'
+    }
+  }
+  const resolved = path.resolve(baseDir)
+  if (!isDirectory(resolved)) {
+    return {
+      id: 'base-cleanliness',
+      label: '基座清洁度',
+      status: 'warn',
+      evidence: `基座目录不存在：${baseDir}`,
+      hint: '传入有效的基座包目录（含 pack.json）。'
+    }
+  }
+  const hits = scanBaseDirectory(resolved)
+  if (hits.length) {
+    return {
+      id: 'base-cleanliness',
+      label: '基座清洁度',
+      status: 'warn',
+      evidence: `${hits.length} 处命中：${clipList(hits.map(hit => `${hit.file}（${hit.type}）`))}`,
+      hint: '基座不应含业务样例标识或真实凭据；由基座维护方处理（只报告，不改基座）。'
+    }
+  }
+  return {
+    id: 'base-cleanliness',
+    label: '基座清洁度',
+    status: 'pass',
+    evidence: `${path.basename(resolved)} 未命中业务标识/真实凭据（跳过 node_modules/dist/target/.auth/artifacts/reports/.git）`
+  }
+}
+
+/** 7/7：e2e 底座（eos-app 基座要求 code/frontend/e2e） */
+function e2eHarnessCheck(appDir, selection) {
+  if (!selection.exists) {
+    return {
+      id: 'e2e-harness',
+      label: 'e2e 底座',
+      status: 'warn',
+      evidence: '缺少 docs/capabilities.json，未检查 e2e 底座',
+      hint: '旧应用不迁移；新应用由基座提供 code/frontend/e2e（账号库/README）。'
+    }
+  }
+  if (selection.baseId !== 'eos-app') {
+    return {
+      id: 'e2e-harness',
+      label: 'e2e 底座',
+      status: 'pass',
+      evidence: `基座 ${selection.baseId} 未声明 e2e 底座要求`
+    }
+  }
+  const missing = E2E_BASE_FILES.filter(file => !exists(path.join(appDir, file)))
+  if (missing.length) {
+    return {
+      id: 'e2e-harness',
+      label: 'e2e 底座',
+      status: 'warn',
+      evidence: `eos-app 基座缺少：${missing.join('、')}`,
+      hint: 'e2e 底座由基座提供（code/frontend/e2e/），能力包不覆盖；缺失时告警，不阻断。'
+    }
+  }
+  return {
+    id: 'e2e-harness',
+    label: 'e2e 底座',
+    status: 'pass',
+    evidence: `eos-app 基座 e2e 底座存在：${E2E_BASE_FILES.join('、')}`
+  }
+}
+
+/** C4：7 项能力/平台检查（顺序固定；只读） */
+function capabilityChecks(appDir, baseDir) {
+  const selection = readCapabilitySelection(appDir)
+  return [
+    appLayoutCheck(appDir),
+    capabilitiesDocCheck(appDir, selection),
+    capabilityAssetsCheck(appDir, selection),
+    agentsBlocksCheck(appDir, selection),
+    permissionFloorCheck(appDir),
+    baseCleanlinessCheck(baseDir),
+    e2eHarnessCheck(appDir, selection)
+  ]
+}
+
 function summarize(checks) {
   const summary = { pass: 0, warn: 0, fail: 0, total: checks.length, status: 'pass' }
   for (const check of checks) {
@@ -1030,12 +1473,13 @@ function designSystemInfo(system) {
 }
 
 /**
- * 运行一致性检查（应用级）。
- * @param {{ appDir: string }} input
+ * 运行一致性检查（应用级，C4 共 21 项）。
+ * @param {{ appDir: string, baseDir?: string }} input
  * @returns {object} 固定字段报告（不抛文件缺失错误）
  */
 function runFidelityCheck(input) {
   const appDir = path.resolve(String(input?.appDir ?? '.'))
+  const baseDir = text(input?.baseDir)
   const generatedAt = new Date().toISOString()
   const system = readDesignSystemFile(appDir)
   const entities = readEntitiesFile(appDir)
@@ -1043,7 +1487,8 @@ function runFidelityCheck(input) {
   const designSystem = designSystemInfo(system)
 
   if (!entities.exists && !pagesFile.exists) {
-    const checks = [designSystemCheck(system, appDir), pageContractCheck(entities, [], pagesFile)]
+    // 无设计：2 项设计检查 + 7 项能力/平台检查 = 9 项
+    const checks = [designSystemCheck(system, appDir), pageContractCheck(entities, [], pagesFile), ...capabilityChecks(appDir, baseDir)]
     const summary = summarize(checks)
     return {
       schemaVersion: 2,
@@ -1081,6 +1526,7 @@ function runFidelityCheck(input) {
   checks.push(uiCheckCheck(appDir))
   checks.push(prototypesCheckResult(appDir))
   checks.push(apiDesignCheck(appDir))
+  checks.push(...capabilityChecks(appDir, baseDir))
 
   const summary = summarize(checks)
   return {

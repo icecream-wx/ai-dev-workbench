@@ -4,6 +4,8 @@
  * 挂载范围：
  * - /api/health                 工作台健康检查
  * - /api/apps                   应用 CRUD + 产物/事件/对话 + 会话
+ * - /api/bases                  技术基座注册表（只读）
+ * - /api/capabilities           能力包注册表（只读；含默认能力）
  * - /api/requirement-templates  需求模板库（全局）
  * - /api/design-system          设计模板包（内置 + 自定义文件；资产/删除）
  * - /api/design-templates       模板工作室（catalog / 草稿 / 生成 / 发布）
@@ -18,6 +20,7 @@ import fs from 'node:fs'
 import express from 'express'
 import cors from 'cors'
 import { apps, appsErrorHandler } from './apps/routes'
+import { capabilityRoutes, capabilitiesErrorHandler } from './capabilities/routes'
 import { opencodeRoutes, opencodeErrorHandler } from './opencode/routes'
 import { requirementTemplateRoutes, templateRoutes, templateErrorHandler } from './templates/routes'
 import { designSystemRoutes, designSystemErrorHandler } from './design/system-routes'
@@ -40,6 +43,8 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/apps', apps)
 app.use('/api/apps', appsErrorHandler)
+app.use('/api', capabilityRoutes)
+app.use('/api', capabilitiesErrorHandler)
 app.use('/api/requirement-templates', requirementTemplateRoutes)
 app.use('/api/requirement-templates', templateErrorHandler)
 app.use('/api/templates', templateRoutes)

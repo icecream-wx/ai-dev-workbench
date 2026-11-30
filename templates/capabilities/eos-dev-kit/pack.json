@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "capability",
+  "id": "eos-dev-kit",
+  "name": "EOS 开发能力套件",
+  "version": "1.0.0",
+  "summary": "EOS 开发期技能、护栏插件、工具文档与验收底座",
+  "requires": { "base": ["eos-app"], "runtime": ["eos-9"] },
+  "provides": {
+    "skills": [
+      "skills/eos-development-efficiency",
+      "skills/eos-pm-page-dev",
+      "skills/eos-afcenter-integration",
+      "skills/eos-data-access",
+      "skills/eos-app-validation",
+      "skills/eos-skill-maintenance"
+    ],
+    "plugins": ["plugins/prohibition-guard.js", "plugins/skill-compaction-policy.js", "plugins/lib", "plugins/README.md"],
+    "pluginConfig": ["plugins/config"],
+    "scripts": ["scripts/test-account.cjs", "scripts/lib"],
+    "docs": ["docs/tool-usage.md", "docs/tool-docs"],
+    "tests": ["tests"],
+    "capabilityDocs": [{ "from": "docs-md", "to": "docs/capabilities/eos-dev-kit" }],
+    "checks": [
+      { "id": "plugin-regression", "kind": "command", "command": "node --test .opencode/tests/*.test.cjs" },
+      { "id": "backend-boundary", "kind": "command", "command": "node --test code/backend/tests/*.cjs" },
+      { "id": "frontend-unit", "kind": "command", "command": "node --test code/frontend/tests/*.cjs" }
+    ]
+  }
+}

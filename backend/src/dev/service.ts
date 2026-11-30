@@ -52,8 +52,8 @@ const DEFAULT_DEV_PROMPT =
   'design-brief.md、tokens.json、prototypes/*.png（模板风格截图；无显式契约的旧设计为线框）以及 docs/design/template/ 下的蓝图与样式。' +
   '优先级：需求 > design-system/pages.json 契约 > entities.json > 蓝图（布局/组件） > design-brief/tokens（视觉变量） > PNG（模板风格截图）；' +
   '冲突先报告，偏离必须说明，PNG 过期时不要盲从旧图。' +
-  '实现前先填写 docs/design/ui-check.md 的对照表（软门禁，不阻断），再从蓝图复制页面到 frontend/src/views/，' +
-  '保留结构/样式/组件并替换 mock/接口；使用 PageTemplates、宿主 pm-* 与 src/preferences/GlobalPreference.js，禁止自造 UI 替代模板。' +
+  '实现前先填写 docs/design/ui-check.md 的对照表（软门禁，不阻断），再从蓝图复制页面到 code/frontend/src/views/，' +
+  '保留结构/样式/组件并替换 mock/接口；使用 PageTemplates、宿主 pm-* 与 code/frontend/src/preferences/GlobalPreference.js，禁止自造 UI 替代模板。' +
   'pm-* 由 AFCenter 宿主全局提供，不重复注册；tokens/PNG 只约束 Vue3 前端，EOS 后端不吃风格。' +
   '完成后请总结：实现摘要、关键文件、页面与蓝图/契约对照结果、偏离与原因、如何运行、自测结果、未解决事项。' +
   CHINESE_INSTRUCTION
@@ -65,12 +65,12 @@ function defaultDevPrompt(): string {
 const MAX_PROMPT_CHARS = 200_000
 const secretSignatures = new Map<string, string>()
 const SECRET_CONFIG_FILES = [
-  path.join('backend', 'src', 'META-INF', '_srv', 'config', 'user-config.xml'),
-  path.join('backend', 'src', 'application.properties'),
-  path.join('backend', 'src', 'application-afc.properties'),
-  path.join('backend', 'src', 'application-job.properties'),
-  path.join('backend', 'src', 'application-nacos.properties'),
-  path.join('backend', 'src', 'bootstrap.properties'),
+  path.join('code', 'backend', 'src', 'META-INF', '_srv', 'config', 'user-config.xml'),
+  path.join('code', 'backend', 'src', 'application.properties'),
+  path.join('code', 'backend', 'src', 'application-afc.properties'),
+  path.join('code', 'backend', 'src', 'application-job.properties'),
+  path.join('code', 'backend', 'src', 'application-nacos.properties'),
+  path.join('code', 'backend', 'src', 'bootstrap.properties'),
   path.join('.env')
 ]
 

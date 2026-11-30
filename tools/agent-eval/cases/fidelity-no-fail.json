@@ -1,0 +1,22 @@
+{
+  "id": "fidelity-no-fail",
+  "title": "fidelity 无 fail",
+  "description": "运行 check-fidelity.mjs --app <应用> --base <基座> --json 的结果保存为应用内 .agent-eval/fidelity.json；要求 fail=0，且能力 7 项与设计 14 项均出现。",
+  "expect": {
+    "fidelity": {
+      "file": ".agent-eval/fidelity.json",
+      "maxFail": 0,
+      "requireCheckIds": [
+        "design-system",
+        "api-design",
+        "app-layout",
+        "capabilities-doc",
+        "capability-assets",
+        "agents-blocks",
+        "permission-floor",
+        "base-cleanliness",
+        "e2e-harness"
+      ]
+    }
+  }
+}

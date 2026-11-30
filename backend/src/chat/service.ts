@@ -19,6 +19,7 @@ import { opencode } from '../opencode/runtime'
 import { redact, redactDeep } from '../opencode/redact'
 import { eventCompletion, isExplicitFinishEvent, sessionCompletion, shouldFallbackFinish } from '../opencode/session-state'
 import { ensureWorkspaceAssets, expectedSkillIds } from '../templates/distribution'
+import { capabilityCatalogForApp } from '../capabilities/catalog'
 import { developmentDigestForPrompt } from '../dev/digest'
 import { CHINESE_INSTRUCTION } from './prompts'
 import {
@@ -282,7 +283,7 @@ function requirementFocusLine(focus?: RequirementSectionFocus): string {
 export function buildViewPrompt(
   view: AppView,
   text: string,
-  context?: { digest?: string; focus?: RequirementSectionFocus }
+  context?: { digest?: string; focus?: RequirementSectionFocus; capabilities?: string }
 ): string {
   const framing: Record<AppView, string[]> = {
     requirements: [
@@ -309,17 +310,19 @@ export function buildViewPrompt(
       '需求产物：docs/requirements/requirements.md（单文档；先读需求，再按设计实现；需求与设计冲突先报告）。',
       '应用设计系统：docs/design/design-system.json（pack/应用类型/风格/页面库）；页面蓝图：docs/design/template/<applicationType>/pages/*.vue + structure.css，风格：docs/design/template/styles/shared.css + docs/design/template/styles/<styleId>/style.css（以 design-system.json 的 styles 为准）。',
       '设计产物：docs/design/entities.json（实体/关系）、docs/design/pages.json（页面集 = Epic；页面契约）、docs/design/api-design.md（接口设计）、design-brief.md（概览/页面/组件/风格）、tokens.json（色板/字体/圆角/间距）、prototypes/*.png（模板风格截图；无显式契约的旧设计为线框）。',
-      '必读顺序：AGENTS.md → design-system.json → entities.json / pages.json / design-brief.md / tokens.json / prototypes → 蓝图 → frontend 现有代码；不要跳过现有代码直接重写。',
+      '必读顺序：AGENTS.md → design-system.json → entities.json / pages.json / design-brief.md / tokens.json / prototypes → 蓝图 → code/frontend 现有代码；不要跳过现有代码直接重写。',
       '团队 skill：afcenter-page-generation（PageTemplates/页面配方/偏好）、pm-components-usage（pm-* 用法）；开发方法 skill：adw-frontend-implementation；页面库/蓝图也可通过设计模板 skill adw-template-proto-<applicationType> 定位。',
       '优先级：需求 > design-system/pages.json 契约 > entities.json / api-design.md > 蓝图（布局/组件） > design-brief/tokens（视觉变量） > prototypes/*.png（模板风格截图；无显式契约的旧设计为线框）。任何冲突先报告（附文件/字段证据），不要静默取舍。',
-      '实现方式：从 docs/design/template/<applicationType>/pages/*.vue 复制页面到 frontend/src/views/，保留结构/样式/组件，替换 mock/接口；使用 PageTemplates（BusinessListPage/TreeListPage/StandardFormPage/FormSection/QueryPanel/RowActions/ThreePartPagination）、宿主 pm-* 与 src/preferences/GlobalPreference.js。',
+      '实现方式：从 docs/design/template/<applicationType>/pages/*.vue 复制页面到 code/frontend/src/views/，保留结构/样式/组件，替换 mock/接口；使用 PageTemplates（BusinessListPage/TreeListPage/StandardFormPage/FormSection/QueryPanel/RowActions/ThreePartPagination）、宿主 pm-* 与 code/frontend/src/preferences/GlobalPreference.js。',
       '组件规范：pm-* 由 AFCenter 宿主全局提供，不重复注册/打包；新增/编辑默认 pm-form-dialog；el-table 统一 v-auto-height；业务字段 > 8 用双列；批量操作放 batch-actions；树节点菜单用 MoreFilled；禁止自造一套表格/表单样式替代模板。',
-      '软门禁（不阻断）：先填写 docs/design/ui-check.md 的「实现前」对照表（按 Epic/页面集分节；页面/路由/蓝图/字段/列/操作/布局/差异），再写代码；实现后补「实现后」表。未填写不阻断，但完成汇报必须标记“流程未完成”。',
-      'MF remote 边界：生成物是独立 Module Federation remote（frontend/），pm-* 由宿主提供；token/PNG/蓝图只约束 Vue3 前端，EOS 后端不吃风格，不要为样式改后端结构。PNG 是模板风格截图（无显式契约的旧设计为线框），蓝图/预览是视觉事实；prototypes/_manifest.json 的 designHash 与当前设计产物不一致视为过期，先说明再参考。',
+      '软门禁（不阻断）：先填写 docs/design/ui-check.md 的「实现前」对照表（按 Epic/页面集分节；页面/路由/蓝图/字段/列/操作/布局/能力平台约束/差异），再写代码；实现后补「实现后」表。能力/平台约束记录本页使用的平台能力（用户/组织/字典/租户/权限/附件）与边界；未填写不阻断，但完成汇报必须标记“流程未完成”。',
+      'MF remote 边界：生成物是独立 Module Federation remote（code/frontend/），pm-* 由宿主提供；token/PNG/蓝图只约束 Vue3 前端，EOS 后端不吃风格，不要为样式改后端结构。PNG 是模板风格截图（无显式契约的旧设计为线框），蓝图/预览是视觉事实；prototypes/_manifest.json 的 designHash 与当前设计产物不一致视为过期，先说明再参考。',
       '完成后汇报：实现摘要、改动文件、页面与蓝图/契约对照结果、偏离与原因、未实现项、如何运行/自测结果；没有证据不要声称“已还原”。'
     ]
   }
   const parts = [...framing[view]]
+  // 能力目录：在 framing 之后追加一行（需求/设计/开发一致）；为空时不改变既有输出
+  if (context?.capabilities) parts.push(context.capabilities)
   if (view === 'development' && context?.digest) {
     parts.push(`以下是工作台注入的设计摘要（只读；细节仍以 entities.json / pages.json、蓝图与现有代码为准）：\n${context.digest}`)
   }
@@ -405,7 +408,8 @@ export function appChatTarget(app: ChatApp, view: AppView): ChatTarget {
     },
     expectedSkills: () => expectedSkillIds(app.id),
     expectedCommands: () => [...APP_EXPECTED_COMMANDS],
-    buildPrompt: (text, options) => buildViewPrompt(view, text, { digest: options.digest }),
+    buildPrompt: (text, options) =>
+      buildViewPrompt(view, text, { digest: options.digest, capabilities: capabilityCatalogForApp(app.id) }),
     digest: () => (view === 'development' ? developmentDigestForPrompt(app.id, appDirOf(app.id)) : undefined)
   }
 }

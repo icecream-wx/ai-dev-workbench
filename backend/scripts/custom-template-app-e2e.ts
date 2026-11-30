@@ -12,7 +12,7 @@
  * 4. 应用内资产接口（css 200 / json 400 / .. 400 / 缺失 404）；
  * 5. 设计视图「原型」：design-preview 使用自定义 structure + base 短类 + data-cyan 风格；contract dialog-form；
  *    模板风格 PNG 导出（宽高 + 主色像素）；
- * 6. 开发视图：digest 识别契约页（prompt）、ui-check 页面表/状态、fidelity 14 项（template-contract + api-design）；
+ * 6. 开发视图：digest 识别契约页（prompt）、ui-check 页面表/状态、fidelity 21 项（template-contract + api-design + 7 项能力/平台）；
  * 7. 全程 0 console error / pageerror / 请求失败（忽略 iframe abort）/ 外部请求。
  *
  * 端口/目录：默认 **3430/4430** 起（自动找空闲端口）；数据落在 `%TEMP%/workbench-p7-7c-e2e-*`；
@@ -634,7 +634,7 @@ async function main(): Promise<void> {
   check(sample.height > 400, `PNG 高 > 400（实际 ${sample.height}）`)
   check(sample.primaryMatches > 0, `PNG 存在 data-cyan 主色像素（${sample.primaryMatches}）`)
 
-  // ---------- 7. 开发视图：digest / ui-check / fidelity 14 项 ----------
+  // ---------- 7. 开发视图：digest / ui-check / fidelity 21 项 ----------
   await page.goto(`${base}/#/apps/${customAppId}/development`, { waitUntil: 'domcontentloaded' })
   await page.locator('[data-testid=dev-view]').waitFor({ state: 'visible', timeout: 20000 })
   check((await page.locator('[data-testid=dev-module-select]').count()) === 0, '开发视图无模块下拉')
@@ -678,12 +678,15 @@ async function main(): Promise<void> {
   check(uiCheckText.includes('无（契约页）'), 'ui-check 契约页蓝图写“无（契约页）”')
   check(uiCheckText.includes(`contracts/supplier-form.json`), 'ui-check 给出契约文件')
   fs.copyFileSync(uiCheckFile, path.join(shotsDir, 'p7-7c-ui-check.md'))
+  // D2：设计参考/ui-check/fidelity 在「开发信息」详情浮层内
+  await page.locator('[data-testid=dev-info-row-design]').click()
+  await page.locator('[data-testid=dev-design-ref]').waitFor({ state: 'visible', timeout: 8000 })
   await waitForText(page.getByTestId('dev-ui-check-status'), '已生成', '开发视图 ui-check 状态')
 
   await page.getByTestId('dev-fidelity-check').click()
   const report = page.getByTestId('dev-fidelity-report')
   await report.waitFor({ state: 'visible', timeout: 20000 })
-  checkEqual(await report.locator('.fidelity-item').count(), 14, 'fidelity 报告 14 项')
+  checkEqual(await report.locator('.fidelity-item').count(), 21, 'fidelity 报告 21 项')
   const apiDesignItem = page.getByTestId('dev-fidelity-check-api-design')
   await apiDesignItem.waitFor({ state: 'visible', timeout: 8000 })
   check((await apiDesignItem.innerText()).includes('警告'), 'fidelity api-design 缺失时为警告')

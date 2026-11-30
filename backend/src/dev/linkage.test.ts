@@ -234,6 +234,8 @@ test('ui-check：缺失时生成骨架（页面/字段/操作来自设计），�
   assert.match(content, /# 页面对照表（应用级）/)
   assert.match(content, /### EP-001 商品管理/)
   assert.match(content, /## 实现前/)
+  assert.match(content, /\| 布局\/交互 \| 能力\/平台约束 \| 差异\/决策 \|/)
+  assert.match(content, /能力\/平台约束六维：用户\/组织\/字典\/租户\/权限\/附件/)
   assert.match(content, /## 实现后/)
   assert.match(content, /## 未实现\/待确认/)
   assert.match(content, /product-list/)

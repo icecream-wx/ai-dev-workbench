@@ -5,7 +5,7 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 
 # 前端实现（设计 → 代码）
 
-开发阶段的产物是**工作区里的代码**：`frontend/`（独立 Module Federation remote）+ `docs/` 下的需求/设计文件。
+开发阶段的产物是**工作区里的代码**：`code/frontend/`（独立 Module Federation remote）+ `docs/` 下的需求/设计文件。
 本 skill 负责把设计契约与蓝图落成页面，并留下可核对的对照证据；不替代 `entities.json` / `pages.json`、蓝图或团队 skill。
 
 ## 1. 何时加载
@@ -30,7 +30,7 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 8. `docs/design/template/<applicationType>/pages/*.vue` + `structure.css` +
    `docs/design/template/styles/shared.css` + `docs/design/template/styles/<styleId>/style.css`：
    蓝图与结构/风格基准（具体路径以 `design-system.json` 的 `styles` 为准）。
-9. `frontend/` 现有代码：`src/router/index.js`、`src/views/`、`src/components/PageTemplates/`、
+9. `code/frontend/` 现有代码：`src/router/index.js`、`src/views/`、`src/components/PageTemplates/`、
    `src/preferences/GlobalPreference.js`；相似页面优先复用，不重写。
 10. 团队 skill：`../afcenter-page-generation/SKILL.md`（页面配方/偏好/安装）、
     `../pm-components-usage/SKILL.md`（pm-* 字段组件用法）；接口设计/校验用 `adw-api-design` skill。
@@ -42,10 +42,11 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 
 工作台会在 `docs/design/ui-check.md` 生成骨架（按 Epic/页面集分节）；实现前先补「实现前」表：
 
-| 设计页 | 类型/来源 | 蓝图 | 契约 | 字段/列 | 操作 | 布局/交互 | 差异/决策 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| 设计页 | 类型/来源 | 蓝图 | 契约 | 字段/列 | 操作 | 布局/交互 | 能力/平台约束 | 差异/决策 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 - 页面/路由/蓝图/字段/列/操作/布局以 pages.json + entities.json + 页面库 + 需求为准；
+- 能力/平台约束记录本页使用的平台能力（用户/组织/字典/租户/权限/附件）与边界；未填不阻断；
 - 差异/决策写冲突取证与取舍（不要只写“按蓝图”）；
 - 实现后在「实现后」表补：实现文件、截图、一致项、差异、原因/处理；
 - 未填写**不阻断**，但完成汇报必须标记“流程未完成”，并在下一步补齐；
@@ -54,7 +55,7 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 ## 4. 蓝图复制 / 适配
 
 1. 从 `docs/design/template/<applicationType>/pages/<Blueprint>.vue` 选择最接近的页面，
-   复制到 `frontend/src/views/<业务目录>/`（按现有工程结构组织）。
+   复制到 `code/frontend/src/views/<业务目录>/`（按现有工程结构组织）。
 2. **保留**：模板结构、样式、PageTemplates 区块、组件组合、偏好读取方式。
 3. **替换**：mock 数据/静态数组 → 实际接口或明确的演示数据；文案 → 业务字段；
    路由/菜单按目标工程接入；权限/字典按真实接口，缺失时明确标注，不伪造。
@@ -64,21 +65,21 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 
 ## 5. 页面模板与组件规范
 
-- 列表/树/表单优先使用 `frontend/src/components/PageTemplates/`：
+- 列表/树/表单优先使用 `code/frontend/src/components/PageTemplates/`：
   `BusinessListPage`、`TreeListPage`、`StandardFormPage`、`FormSection`、`QueryPanel`、
   `RowActions`、`ThreePartPagination`（按目标工程实际导出名选择）。
 - 新增/编辑默认 `pm-form-dialog`；独立页面表单用 `StandardFormPage`。
 - 所有 `el-table` 使用 `v-auto-height`，不要固定 height/max-height。
 - 业务字段 > 8 用双列；备注/描述等多行文本 `pt-field-full` 独占整行；双列弹窗宽度 ≤ 800px。
 - 批量操作（依赖勾选记录）放 `batch-actions`，不要放顶部 actions；树节点菜单用 MoreFilled。
-- 统一导入 `frontend/src/preferences/GlobalPreference.js`；页面特殊要求用显式属性覆盖，
+- 统一导入 `code/frontend/src/preferences/GlobalPreference.js`；页面特殊要求用显式属性覆盖，
   预设只在页面 computed 合并，不修改全局单例、不复制固定外观参数到每页。
 - `pm-*` 由 AFCenter 宿主全局提供：**不重复注册/打包**，不复制宿主私有源码。
 - 禁止手写一套表格/表单/样式替代 PageTemplates/pm-*；缺少组件时停下报告，不自造同名组件。
 
 ## 6. 完成后的验证与截图
 
-1. 能启动就启动目标前端（按 `frontend/README.md` 的 `npm install` / `npm run dev` /
+1. 能启动就启动目标前端（按 `code/frontend/README.md` 的 `npm install` / `npm run dev` /
    `build:prod`）；不能启动时明确说明原因。
 2. 逐页对照蓝图/预览：导航、区域、字段/列、操作、空态/错误态、主色/间距/圆角。
 3. 可截图时保存到工作区（如 `docs/screenshots/`）并写进 ui-check「实现后」表；
@@ -86,7 +87,7 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 4. 检查基础交互：查询/翻页、校验/回显、保存锁、删除末页回退、选择清理、
    失败保留输入；未验证就说明。
 
-## 6.1 一致性自查（只报告，应用级 14 项）
+## 6.1 一致性自查（只报告，应用级 21 项）
 
 完成后在应用根目录运行：
 
@@ -94,9 +95,13 @@ description: 开发视图实现前端页面时加载：按设计系统/页面集
 node .opencode/skills/adw-frontend-implementation/scripts/check-fidelity.mjs --app .
 ```
 
-- 覆盖（14 项）：设计系统、页面契约、蓝图文件、实现视图/路由（启发式）、PageTemplates、
+- 覆盖（21 项）：设计系统、页面契约、蓝图文件、实现视图/路由（启发式）、PageTemplates、
   `pm-*`、`pm-form-dialog/FormSection`、`v-auto-height`、GlobalPreference、
   structure/style/visual-style、模板契约页、ui-check、PNG stale、接口设计文档；
+  能力/平台 7 项：应用目录布局（`code/backend|code/frontend`，无旧根目录）、能力选择文件、
+  能力受管资产 hash、AGENTS 受管区块、受管目录编辑底线、基座清洁度、e2e 底座
+  （新增 7 项只可能 pass/warn）；
+- `--base <基座目录>` 才检查基座清洁度（未传该项 warn）；
 - 按 `pass/warn/fail + evidence` 逐项处理：fail 先修，warn 说明“真实缺口”还是
   “启发式无法判断”；不要为了通过检查而伪造文件；
 - 开发视图「检查一致性」按钮调用同一套规则（`POST /api/apps/:id/design-fidelity`）；

@@ -246,6 +246,10 @@ async function main(): Promise<void> {
 
     check((await page.locator('[data-testid=dev-module-select]').count()) === 0, '1.1 无模块下拉')
 
+    // D2：设计参考在「开发信息」详情浮层内，先打开设计详情
+    await page.locator('[data-testid=dev-info-row-design]').click()
+    await page.locator('[data-testid=dev-design-ref]').waitFor({ state: 'visible', timeout: 8000 })
+
     const button = page.locator('[data-testid=dev-fidelity-check]')
     await button.waitFor({ state: 'visible', timeout: 8000 })
     check((await button.innerText()).includes('检查一致性'), '1.2 设计参考面板显示检查按钮')
@@ -282,7 +286,17 @@ async function main(): Promise<void> {
     const templateContractText = await templateContractItem.innerText()
     check(templateContractText.includes('模板契约页'), `2.11 报告含模板契约页检查项（${templateContractText}）`)
     check(templateContractText.includes('通过'), `2.12 无契约页引用时模板契约检查通过（${templateContractText}）`)
-    check((await report.locator('.fidelity-item').count()) === 14, '2.13 一致性检查共 14 项')
+    check((await report.locator('.fidelity-item').count()) === 21, '2.13 一致性检查共 21 项')
+
+    // C4：能力/平台 7 项（scaffold 应用应通过目录/能力/AGENTS/权限/e2e；基座清洁度只报告）
+    const appLayoutItem = page.locator('[data-testid=dev-fidelity-check-app-layout]')
+    await appLayoutItem.waitFor({ state: 'visible', timeout: 8000 })
+    check((await appLayoutItem.innerText()).includes('应用目录布局'), '2.13b 报告含应用目录布局检查项')
+    check((await appLayoutItem.innerText()).includes('通过'), '2.13c 应用目录布局通过（code/backend|code/frontend）')
+    const permissionItem = page.locator('[data-testid=dev-fidelity-check-permission-floor]')
+    await permissionItem.waitFor({ state: 'visible', timeout: 8000 })
+    check((await permissionItem.innerText()).includes('受管目录编辑底线'), '2.13d 报告含受管目录编辑底线')
+    check((await permissionItem.innerText()).includes('通过'), '2.13e 受管目录编辑底线通过（六条 deny）')
 
     const apiDesignItem = page.locator('[data-testid=dev-fidelity-check-api-design]')
     await apiDesignItem.waitFor({ state: 'visible', timeout: 8000 })

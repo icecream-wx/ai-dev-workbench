@@ -9,7 +9,7 @@
  * 1b. UI-1a 首页外壳：新建应用 CTA / 空态 3 步 / 运行状态 compact（诊断默认折叠）
  * 2. 设计模板中心：4 应用类型卡片 / 搜索 / 分类 / 自定义“即将支持”
  * 3. 企业级详情：4 风格切换 + 页面集 + iframe 加载 organization / audit
- * 4. 新建应用：需求模板 select 仍在；picker 选择运营 + 经典暖色；创建透传设计字段
+ * 4. 新建应用：需求模板 select 仍在；技术基座/能力/基座配置（C3a）；picker 选择运营 + 经典暖色；创建透传设计字段
  * 4b. UI-1a 应用外壳：返回 / 三段视图导航 / 模型·主题·更多（删除只在更多菜单里）
  * 5. 设计视图：新应用徽标（类型 · 风格）+「模板页面库」；旧应用仍显示旧原型模板
  * 6. 全程 0 console error / 0 pageerror / 0 请求失败（忽略导航 abort）/ 0 外部请求
@@ -338,6 +338,28 @@ async function main(): Promise<void> {
   checkEqual(await requirementField.locator('select').count(), 1, '新建应用仍保留「需求模板」下拉')
   checkEqual(await newAppDialog.getByTestId('new-app-legacy-templates').count(), 0, '不再有「旧版兼容」入口')
   await waitForText(newAppDialog.getByTestId('new-app-design-summary'), '企业级应用管理平台', '新建应用默认设计模板')
+  // 高级设置默认收起（技术基座 / 能力 / 基座配置），展开后再校验
+  await newAppDialog.getByTestId('new-app-advanced-toggle').click()
+
+  // C3a：技术基座 / 能力 / 基座配置（schema 驱动）
+  const baseSelect = newAppDialog.getByTestId('new-app-base-select')
+  checkEqual(await baseSelect.inputValue(), 'eos-app', '新建应用默认基座 eos-app')
+  const kitCheckbox = newAppDialog.getByTestId('new-app-capability-eos-dev-kit')
+  await kitCheckbox.waitFor({ state: 'visible', timeout: 10000 })
+  checkEqual(await kitCheckbox.isChecked(), true, '默认勾选 eos-dev-kit')
+  await waitForText(newAppDialog.getByTestId('new-app-capability-summary'), 'EOS 开发能力套件', '能力摘要包含 eos-dev-kit')
+  checkEqual(
+    await newAppDialog.locator('[data-testid^="new-app-config-group-"]').count(),
+    4,
+    '基座配置按 4 组渲染（平台接入/开发服务/后端与数据库/邮件）'
+  )
+  const eosKeyInput = newAppDialog.getByTestId('new-app-config-EOS_SYS_KEY')
+  checkEqual(await eosKeyInput.getAttribute('type'), 'password', 'secret 配置用 password 输入')
+  await eosKeyInput.fill('P73B_KEY')
+  const devPortInput = newAppDialog.getByTestId('new-app-config-WEBPACK_DEV_PORT')
+  checkEqual(await devPortInput.getAttribute('type'), 'number', '端口配置用 number 输入')
+  checkEqual(await devPortInput.inputValue(), '3002', 'number 配置预填默认值')
+  await newAppDialog.getByTestId('new-app-config-DB_HOST').fill('e2e-db')
 
   await newAppDialog.getByTestId('new-app-design-picker').click()
   const picker = page.getByTestId('design-template-center')
@@ -374,6 +396,23 @@ async function main(): Promise<void> {
   checkEqual(created.data?.resolved?.applicationType, 'operations-management', '创建应用透传 designApplicationType')
   checkEqual(created.data?.resolved?.style, 'classic-warm', '创建应用透传 designStyle')
   checkEqual(created.data?.resolved?.pack, 'afcenter-app-templates-v1', '创建应用透传 designPack')
+  const createdApp = await request(base, 'GET', '/apps/p73b-new')
+  checkEqual(createdApp.data?.app?.base, 'eos-app', '创建应用透传 base')
+  checkEqual(
+    JSON.stringify(createdApp.data?.app?.capabilities),
+    JSON.stringify(['eos-dev-kit']),
+    '创建应用显式提交默认能力 eos-dev-kit'
+  )
+  const createdProps = fs.readFileSync(
+    path.join(runtimeRoot, 'projects', 'p73b-new', 'code', 'backend', 'src', 'application.properties'),
+    'utf8'
+  )
+  check(createdProps.includes('eos.application.sys-key=P73B_KEY'), '基座配置 EOS_SYS_KEY 已写入应用后端配置')
+  const createdUserConfig = fs.readFileSync(
+    path.join(runtimeRoot, 'projects', 'p73b-new', 'code', 'backend', 'src', 'META-INF', '_srv', 'config', 'user-config.xml'),
+    'utf8'
+  )
+  check(createdUserConfig.includes('jdbc:mysql://e2e-db:CHANGE_ME'), '基座配置 DB_HOST 已写入 user-config.xml')
 
   // ---- 4b. UI-1a 应用外壳：返回 / 三段视图导航 / 模型·主题·更多 ----
   await page.locator('[data-testid=requirements-view]').waitFor({ state: 'visible', timeout: 15000 })

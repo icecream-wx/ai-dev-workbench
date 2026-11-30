@@ -194,9 +194,9 @@
           />
         </div>
 
-        <div v-if="running && !pending" class="working">
+        <div v-if="agentActive" class="working" data-testid="chat-agent-active">
           <span class="spinner" />
-          {{ toolLine || 'Agent 正在执行' }}
+          {{ toolLine || (running ? 'Agent 正在执行' : '已发送，等待 Agent…') }}
         </div>
       </div>
     </div>
@@ -237,7 +237,7 @@
         ref="composerRef"
         v-model="composer"
         :disabled="actionBusy !== ''"
-        :busy="running"
+        :busy="agentActive"
         :placeholder="composerPlaceholderText"
         @send="send"
         @stop="stop"
@@ -348,10 +348,79 @@ let connection: DevEventConnection | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let stick = true
 
+type TerminalStatus = 'succeeded' | 'failed' | 'interrupted' | 'idle' | 'timeout'
+/** ack 后 60s 仍未进入 running 的安全兜底（避免永久等待） */
+const AWAIT_RUNNING_TIMEOUT_MS = 60_000
+let awaitSafetyTimer: ReturnType<typeof setTimeout> | null = null
+const terminalWaiters = new Set<(status: TerminalStatus) => void>()
+
+function terminalStatus(): TerminalStatus {
+  const status = state.value?.status
+  if (status === 'succeeded' || status === 'failed' || status === 'interrupted' || status === 'idle') return status
+  return 'idle'
+}
+
+function resolveTerminalWaiters(status: TerminalStatus): void {
+  for (const waiter of [...terminalWaiters]) {
+    terminalWaiters.delete(waiter)
+    waiter(status)
+  }
+}
+
+function clearAwaitSafety(): void {
+  if (awaitSafetyTimer) {
+    clearTimeout(awaitSafetyTimer)
+    awaitSafetyTimer = null
+  }
+}
+
+function beginAwaiting(): void {
+  awaitingAgent.value = true
+  clearAwaitSafety()
+  awaitSafetyTimer = setTimeout(() => {
+    awaitSafetyTimer = null
+    if (!awaitingAgent.value || running.value) return
+    awaitingAgent.value = false
+    errorText.value = '已发送但 Agent 未在 60 秒内开始运行；请稍后重试或检查 opencode 连接'
+    resolveTerminalWaiters('timeout')
+  }, AWAIT_RUNNING_TIMEOUT_MS)
+}
+
+/** 清掉“等待 Agent”并显式结束等待（在 watcher 之前调用，避免按旧状态收尾） */
+function clearAwaiting(status?: TerminalStatus): void {
+  clearAwaitSafety()
+  if (!awaitingAgent.value) return
+  awaitingAgent.value = false
+  if (status) resolveTerminalWaiters(status)
+}
+
+/**
+ * 等待本轮 Agent 进入终态（成功/失败/中止/idle）。
+ * 能承受 ack 后延迟进入 running 与直接终态；已不活跃时立即返回当前状态。
+ */
+function waitForTerminal(timeoutMs = 30 * 60 * 1000): Promise<TerminalStatus> {
+  if (!agentActive.value) return Promise.resolve(terminalStatus())
+  return new Promise<TerminalStatus>(resolve => {
+    let settled = false
+    const finish = (status: TerminalStatus): void => {
+      if (settled) return
+      settled = true
+      terminalWaiters.delete(finish)
+      clearTimeout(timer)
+      resolve(status)
+    }
+    const timer = setTimeout(() => finish('timeout'), Math.max(1000, timeoutMs))
+    terminalWaiters.add(finish)
+  })
+}
+
 const session = computed(() => data.value?.session ?? null)
 const state = computed<DevSessionState | null>(() => data.value?.state ?? null)
 const readOnly = computed(() => data.value?.readOnly ?? false)
 const running = computed(() => state.value?.status === 'running')
+/** 已发出 prompt 但 state 尚未进入 running（ack → running 间隙）；用于忙碌态与修复等待 */
+const awaitingAgent = ref(false)
+const agentActive = computed(() => running.value || awaitingAgent.value)
 const pendingPermissions = computed(() => (state.value?.pending.permissions ?? []) as unknown as PermissionRequest[])
 const pendingForms = computed(() => (state.value?.pending.forms ?? []) as unknown as FormInfo[])
 const activeSessionId = computed(() => session.value?.id ?? null)
@@ -381,6 +450,7 @@ const statusLabel = computed(() => {
   if (readOnly.value) return `只读 · ${sessionStatusLabel(session.value?.status ?? '')}`
   if (!session.value) return '未开始'
   if (running.value) return '运行中'
+  if (awaitingAgent.value) return '已发送 · 等待 Agent…'
   const status = state.value?.status
   if (status === 'succeeded') return '本轮完成'
   if (status === 'failed') return '执行失败'
@@ -388,17 +458,17 @@ const statusLabel = computed(() => {
   if (status === 'idle') return '空闲'
   return status || '空闲'
 })
-/** 会话状态 chip tone：运行中=AI 紫 / 完成=绿 / 其他=中性 */
+/** 会话状态 chip tone：执行中（含等待 Agent 启动）=AI 紫 / 完成=绿 / 其他=中性 */
 const statusTone = computed<'ai' | 'ok' | 'neutral'>(() => {
-  if (running.value) return 'ai'
+  if (agentActive.value) return 'ai'
   if (state.value?.status === 'succeeded') return 'ok'
   return 'neutral'
 })
-const commandDisabled = computed(() => actionBusy.value !== '' || running.value || readOnly.value)
+const commandDisabled = computed(() => actionBusy.value !== '' || agentActive.value || readOnly.value)
 const viewCommands = computed<ChatPanelCommand[]>(() => props.commands ?? commandsForView(props.view))
 /** 工作室传 commands=[] 时隐藏整行（应用三视图保持原样，含 development 的提示行） */
 const showCommandsRow = computed(() => viewCommands.value.length > 0 || props.commands === undefined)
-const commandHint = computed(() => (running.value ? '生成中，命令暂不可用' : '命令会作用于当前应用上下文'))
+const commandHint = computed(() => (agentActive.value ? '生成中，命令暂不可用' : '命令会作用于当前应用上下文'))
 const emptyHintText = computed(() => props.emptyHint ?? emptyHintFor(props.view))
 const emptyExamples = computed(() => props.emptyExamples ?? emptyExamplesFor(props.view))
 const emptyCopy = computed(() => emptyCopyFor({ hasSession: Boolean(session.value) }))
@@ -573,12 +643,13 @@ async function ensureSession(): Promise<void> {
 
 async function send(): Promise<boolean> {
   const text = composer.value.trim()
-  if (!text || actionBusy.value || running.value || readOnly.value) return false
+  if (!text || actionBusy.value || agentActive.value || readOnly.value) return false
   actionBusy.value = 'send'
   errorText.value = ''
   beginPending()
   try {
     await ensureSession()
+    beginAwaiting()
     await chatApi.value.prompt(props.appId, text, props.view, {
       ...(sectionFocus.value ? { focus: sectionFocus.value } : {})
     })
@@ -591,6 +662,7 @@ async function send(): Promise<boolean> {
     const message = error instanceof Error ? error.message : String(error)
     errorText.value = message
     applyPending({ type: 'failed', message })
+    clearAwaiting('failed')
     return false
   } finally {
     actionBusy.value = ''
@@ -603,7 +675,7 @@ async function send(): Promise<boolean> {
  */
 async function sendComposer(text?: string): Promise<boolean> {
   if (text !== undefined) composer.value = text
-  if (!composer.value.trim() || actionBusy.value || running.value || readOnly.value) return false
+  if (!composer.value.trim() || actionBusy.value || agentActive.value || readOnly.value) return false
   return send()
 }
 
@@ -615,6 +687,7 @@ async function sendCommand(name: string): Promise<boolean> {
   beginPending()
   try {
     await ensureSession()
+    beginAwaiting()
     const args = commandArgs(command)
     await chatApi.value.prompt(props.appId, args, props.view, { command: name })
     ElMessage.success(`已发送 /${name}`)
@@ -624,6 +697,7 @@ async function sendCommand(name: string): Promise<boolean> {
     const message = error instanceof Error ? error.message : String(error)
     errorText.value = message
     applyPending({ type: 'failed', message })
+    clearAwaiting('failed')
     return false
   } finally {
     actionBusy.value = ''
@@ -636,6 +710,7 @@ async function stop(): Promise<void> {
   try {
     await chatApi.value.interrupt(props.appId, props.view)
     applyPending({ type: 'interrupted' })
+    clearAwaiting('interrupted')
     scheduleRefresh(120)
   } catch (error) {
     errorText.value = error instanceof Error ? error.message : String(error)
@@ -662,6 +737,7 @@ async function newSession(fillText = ''): Promise<void> {
   if (actionBusy.value) return
   actionBusy.value = 'session'
   applyPending({ type: 'reset' })
+  clearAwaiting('idle')
   try {
     await chatApi.value.create(props.appId, { view: props.view, new: true })
     await loadState(false)
@@ -686,6 +762,7 @@ async function onHistoryChange(event: Event): Promise<void> {
   if (!id || id === activeSessionId.value || actionBusy.value) return
   actionBusy.value = 'switch'
   applyPending({ type: 'reset' })
+  clearAwaiting('idle')
   try {
     await chatApi.value.activate(props.appId, id, props.view)
     await loadState(false)
@@ -789,7 +866,7 @@ function runCommand(name: string): Promise<boolean> {
   return sendCommand(name)
 }
 
-defineExpose({ setComposer, focusComposer, runCommand, sendComposer, setSectionFocus })
+defineExpose({ setComposer, focusComposer, runCommand, sendComposer, setSectionFocus, waitForTerminal })
 
 watch(
   () => [state.value?.messages.length, state.value?.steps.length, state.value?.status],
@@ -800,14 +877,35 @@ watch(
 )
 
 watch(
-  [running, actionBusy],
-  ([isRunning, busy]) => emit('busy-changed', Boolean(isRunning) || busy !== ''),
+  [agentActive, actionBusy],
+  ([active, busy]) => emit('busy-changed', Boolean(active) || busy !== ''),
   { immediate: true }
 )
 
-// P6-1：首个 assistant 消息到达 → 替换本地占位
+// ack → running 间隙：state 一变到执行中/终态就由 running/终态接管（不再“等待”）
+watch(
+  () => state.value?.status,
+  status => {
+    if (!awaitingAgent.value || !status) return
+    if (status === 'running' || status === 'succeeded' || status === 'failed' || status === 'interrupted' || status === 'idle') {
+      clearAwaitSafety()
+      awaitingAgent.value = false
+    }
+  }
+)
+
+// 执行中 → 不活跃：结束 waitForTerminal（running 期间 agentActive 仍为 true，不会误触发）
+watch(agentActive, active => {
+  if (!active) resolveTerminalWaiters(terminalStatus())
+})
+
+// P6-1：首个 assistant 消息到达 → 替换本地占位；同时结束“等待 Agent”（快命令可能在 ack 前就跑完）
 watch(assistantCount, next => {
   if (pending.value?.phase === 'awaiting' && next > assistantBaseline) applyPending({ type: 'content' })
+  if (awaitingAgent.value && next > assistantBaseline) {
+    clearAwaitSafety()
+    awaitingAgent.value = false
+  }
 })
 
 // P6-1：状态进入 failed/interrupted 时占位必须被替换（不能停留在“思考中”）
@@ -830,6 +928,7 @@ watch(
     sessions.value = []
     composer.value = ''
     sectionFocus.value = null
+    clearAwaiting('idle')
     void loadState(false)
   }
 )
@@ -840,6 +939,8 @@ onUnmounted(() => {
   connection?.close()
   connection = null
   if (refreshTimer) clearTimeout(refreshTimer)
+  clearAwaitSafety()
+  resolveTerminalWaiters('idle')
 })
 </script>
 

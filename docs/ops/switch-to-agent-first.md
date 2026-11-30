@@ -85,7 +85,7 @@ start.cmd
 - **4 张表**：`apps`、`app_settings`、`app_sessions`、`requirement_templates`（P8-1 起 `prototype_templates` 与 `apps.prototype_template_id` 已删除）。
 - 旧结构 + `apps` 为空 → 自动重建为 4 表，**保留需求模板库**；旧库里的原型模板表/旧列一并删除。
 - 旧结构 + `apps` 非空 → **拒绝启动**并提示“请删除应用或重置数据库（本版不做旧数据兼容）”。
-- 应用工作区（P7）：新建应用前端为 MF remote（`frontend/`，webpack + Module Federation + PageTemplates + GlobalPreference）；`docs/design/design-system.json` + `docs/design/template/<type>/{pages,structure.css,assets}` + `docs/design/template/styles/{shared.css,<styleId>/style.css}`；团队 skill（`afcenter-page-generation`、`pm-components-usage`）、开发方法 skill（`adw-frontend-implementation`）与设计模板 skill（`adw-template-proto-<applicationType>`）；另有需求模板 skill（`adw-template-req-*`）与设计参考包（`design-brief.md`、`tokens.json`、`prototypes/*.png`）。旧**结构**库不迁移：从旧 5 表结构升级时须 `apps = 0`；**当前库已是 4 表新结构（app1 在其后创建），`apps>0` 属正常，不需要清空**。
+- 应用工作区（P7 / C2a）：新建应用代码来自基座包 `templates/bases/eos-app`，统一在 `code/`（后端 `code/backend/` EOS 9 + Spring Boot；前端 `code/frontend/` MF remote + standalone，webpack + Module Federation + PageTemplates + GlobalPreference；前端始终生成）；`docs/design/design-system.json` + `docs/design/template/<type>/{pages,structure.css,assets}` + `docs/design/template/styles/{shared.css,<styleId>/style.css}`；团队 skill（`afcenter-page-generation`、`pm-components-usage`）、开发方法 skill（`adw-frontend-implementation`）与设计模板 skill（`adw-template-proto-<applicationType>`）；另有需求模板 skill（`adw-template-req-*`）与设计参考包（`design-brief.md`、`tokens.json`、`prototypes/*.png`）。旧**结构**库不迁移：从旧 5 表结构升级时须 `apps = 0`；**当前库已是 4 表新结构（app1 在其后创建），`apps>0` 属正常，不需要清空**。
 
 验证（任选其一）：
 
@@ -115,11 +115,14 @@ node -e "const D=require('./backend/node_modules/better-sqlite3');const db=new D
 
 1. 首页 → 新建应用：填写应用 ID/名称、后端端口（避免 3300）、需求模板（默认即可）、**设计模板（类型 × 风格，默认企业级 · 平台蓝白）**、EOS/DB/邮件可留空（写 `CHANGE_ME`）。
 2. 首页「设计模板」→ 设计模板中心：4 应用类型卡片/分类/搜索、风格切换、页面集 iframe 预览；「模板库」（需求模板中心）保持原样。
-3. 检查工作区：`projects/<app>/AGENTS.md`、`README.md`、`opencode.json`、`.opencode/skills/`（3 方法 skill（需求/设计/接口设计）+ 设计模板 skill + 2 团队 skill + `adw-frontend-implementation`；需求模板 skill）、`.opencode/commands/*.md`（6 个，含 `generate-api-design`）、`docs/requirements/`、`docs/design/design-system.json` + `template/`、`frontend/`（MF remote）。
+3. 检查工作区：`projects/<app>/AGENTS.md`（含 base/workbench/capabilities 受管区块）、`README.md`、`opencode.json`、`docs/capabilities.json` + `docs/capabilities/index.md` + `docs/capabilities/eos-dev-kit/{README.md,_manifest.json}`、`.opencode/skills/`（3 方法 skill（需求/设计/接口设计）+ 设计模板 skill + 2 团队 skill + `adw-frontend-implementation` + **6 个 `eos-*` 能力 skill**（入口 `eos-development-efficiency`）；需求模板 skill）、`.opencode/commands/*.md`（6 个，含 `generate-api-design`）、`.opencode/plugins/`（`prohibition-guard.js`、`skill-compaction-policy.js`、`lib/`、`config/`、`README.md`）、`.opencode/scripts/`、`.opencode/docs/`、`.opencode/tests/`、`code/frontend/e2e/`（由基座提供：账号/登录/fixture 底座，不含 `artifacts`/`.auth`）、`docs/requirements/`、`docs/design/design-system.json` + `template/`、`code/backend/`、`code/frontend/`（MF remote）。
+   - `opencode.json` 只保留 `permission.edit` 底线：`.opencode/{skills,commands,plugins,scripts,docs,tests}/**` 为 `deny`（读取/执行不限），**不得**出现 `external_directory: allow` 或 `plugin` 配置项（插件按项目本地自动发现）。
+   - 能力选择权威是 `docs/capabilities.json`；默认启用 `eos-dev-kit`，显式 `capabilities: []` 时 `.opencode` 无 `eos-*`/插件/账号脚本（属预期）。
+   - 首次会话后确认 `.opencode/plugins/logs/*.jsonl` 出现 `plugin.ready`（护栏已加载）；没有则视为降级，按插件说明重载/重启，不能声称防护已启用。
 4. 需求视图：单文档 `docs/requirements/requirements.md` 骨架已生成 → 左侧 AI 对话（可拖拽宽度）+ 右侧文档（文档自带 TOC，Epic/Story 定位）；手动改文件 → ≤1.5s 刷新；发送消息时可见“思考中…”占位，完成后被正文替换。
 5. 设计视图：徽标显示「设计模板：类型 · 风格」，「模板页面库」可打开并定位；布局为左 AI 对话 + 右主区（实体关系/页面集/接口设计三 Tab，无中栏），对话宽度可拖拽（双击复位；窄屏为左抽屉）；「页面集」Tab 内为页面集 Tabs + 页面 Tabs（首项「总览」），总览卡片可点击进入单页并可导出总览 PNG；`generate-design` 一次生成 entities/pages/api-design（`generate-api-design` 仅补/更新）；全局 ER 保留搜索/字段面板；非法 entities.json/pages.json 出现错误条 +「让 AI 修」；「接口设计」Tab 渲染 `docs/design/api-design.md`；打开设计视图后自动导出 `docs/design/prototypes/*.png`、`tokens.json`。
 6. 开发视图：无模块下拉；「设计参考」显示应用类型/风格/页面库/Epic/页面集/实体/ui-check/蓝图根；发送“先读 AGENTS.md、docs/ 与设计参考包，再实现页面” → 工具卡/文件变化/权限卡正常；首次生成 `docs/design/ui-check.md` 骨架（按 Epic 分节，不覆盖已有内容），实现前先填表。
-7. 开发视图点「检查一致性」→ 只读报告（应用级 14 项：设计系统/页面契约/蓝图/实现/PageTemplates/pm-*/表单/列表/GlobalPreference/样式/模板契约/ui-check/PNG/接口设计），只报告、不阻断。
+7. 开发视图点「检查一致性」→ 只读报告（应用级 21 项：14 项设计一致性——设计系统/页面契约/蓝图/实现/PageTemplates/pm-*/表单/列表/GlobalPreference/样式/模板契约/ui-check/PNG/接口设计；7 项能力/平台——应用目录布局/能力选择文件/能力受管资产/AGENTS 受管区块/受管目录编辑底线/基座清洁度/e2e 底座），只报告、不阻断（新增 7 项只可能 pass/warn）。
 8. 刷新页面/重启工作台：应用、会话、模板默认值仍在；产物仍以文件为准。
 
 > 若只想验证“不调模型”的基础能力：执行 `npm run smoke:workspace --prefix backend`、`npm run smoke:assets --prefix backend`、`npm run smoke:dev --prefix backend`（均使用临时目录/端口）。
@@ -129,7 +132,7 @@ node -e "const D=require('./backend/node_modules/better-sqlite3');const db=new D
 - [ ] `data/logs/` 无持续报错；opencode serve 仅在 `127.0.0.1:4771`（或配置端口）。
 - [ ] 新建多个应用时，会话按 `view` 独立，不串应用。
 - [ ] 模板库修改 → 应用内模板 skill 同步（`_manifest.json` hash 变化），需求/设计正文不被改写。
-- [ ] 已有应用改设计模板只更新 `design-system.json`/蓝图/设计模板 skill，不补建 `frontend/`、不清理旧类型蓝图目录；需要新前端时新建应用。
+- [ ] 已有应用改设计模板只更新 `design-system.json`/蓝图/设计模板 skill，不补建 `code/frontend/`、不清理旧类型蓝图目录；需要新前端时新建应用。
 - [ ] 删除应用（确认框）只删除本地目录与登记，不处理远端数据库/已部署服务。
 
 ## 7. 回退

@@ -228,18 +228,26 @@ export function buildUiCheckSkeleton(
           const kindCell = page.source ? `${page.kind} ← ${page.source}` : page.kind
           return `| \`${page.id}\` ${cell(page.name)} | ${cell(kindCell)} | ${cell(page.blueprint)} | ${cell(
             page.contract
-          )} | ${cell(page.columns)} | ${cell(page.actions)} | ${cell(page.layout)} | 待填 |`
+          )} | ${cell(page.columns)} | ${cell(page.actions)} | ${cell(page.layout)} | 待填 | 待填 |`
         })
-      : ['| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |']
-    sections.push(`### ${heading}`, '', '| 设计页 | 类型/来源 | 蓝图 | 契约 | 字段/列 | 操作 | 布局/交互 | 差异/决策 |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- |', ...before, '')
+      : ['| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |']
+    sections.push(
+      `### ${heading}`,
+      '',
+      '| 设计页 | 类型/来源 | 蓝图 | 契约 | 字段/列 | 操作 | 布局/交互 | 能力/平台约束 | 差异/决策 |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+      ...before,
+      '',
+      '> 能力/平台约束六维：用户/组织/字典/租户/权限/附件（记录本页使用的平台能力与边界）；未填不阻断。',
+      ''
+    )
     const after = entries.length
       ? entries.map(page => `| \`${page.id}\` ${cell(page.name)} | 待填 | 待填 | 待填 | 待填 | 待填 |`)
       : ['| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |']
     afterSections.push(`### ${heading}`, '', '| 设计页 | 实现文件 | 截图 | 一致项 | 差异 | 原因/处理 |',
       '| --- | --- | --- | --- | --- | --- |', ...after, '')
   })
-  if (!sections.length) sections.push('| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |')
+  if (!sections.length) sections.push('| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |')
   if (!afterSections.length) afterSections.push('| 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |')
 
   const covered = new Map(

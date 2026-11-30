@@ -10,6 +10,9 @@
 > **2026-11-24（B1—B3）**：**需求文档「问 AI」+ ER 缩放 + 总览在线画布已实施（待评审）**——h2/h3 标题「问 AI」+ 可移除「定位章节」chip + 隐藏章节上下文；ER 去页面集 chips、字段面板上下分栏、Ctrl/⌘+滚轮/捏合缩放 + 适应窗口；页面集总览改为点阵画布（1440×900 artboard、缩放/平移/适应窗口），导出仍为 2 列拼图。详见 `docs/plans/2026-11-24-requirements-ask-ai-er-zoom-overview-canvas-brief.md`。
 > **2026-11-24（B4—B5）**：**ER 右上浮层 inspector + 设计预览交互层已实施（待评审）**——ER 默认全图、点实体右上浮层（收起胶囊/点空白与 Esc 收起/关闭清除）、缩放移画布右下角、图例折叠、首次超可视区自动适应一次；设计预览（单页原型）按 recipe 驱动：dialog-form 弹窗、page-form/wizard/detail 父层切页、delete 确认、无目标页明确提示；显示「交互预览 · 不保存」，不写数据/不调接口。新增 `e2e:design-interaction`（24 断言）；前端 **213**、后端 **238**，e2e p2/p3/p9/p10/p7-4b/p7-7c/api-design/p7-6a **105/177/69/81/57/118/26/21**。详见 `docs/plans/2026-11-24-er-inspector-and-design-preview-interaction-brief.md`。
 > **2026-11-24（B6—B7）**：**动作目标 `actionTargets` + 临时表单 + 接口「让 AI 修」一键发送已实施（待评审）**——`main-sub` 纳入 create/edit 表单目标（app1 的 `goods-form(main-sub)` 不再提示“未设计新增页”）；`pages.json` 新增页面级可选 `actionTargets`（显式优先、同页面集；create/edit 用 `dialog-form/page-form/main-sub/wizard`，detail 只做详情）；无表单页时打开**临时表单**并标注「临时表单 · 未设计表单页」+ 原因/候选；接口设计「让 AI 修」改为**一键发送**并显示「正在修复 / 修复完成：警告 6 → 2」，完成后刷新产物。回归 后端 **243** / 前端 **230**、`e2e:design-interaction` **30** / `e2e:api-design` **28**；p2/p3/p4/p9/p10/p7-4b/p7-7c/p7-6a **105/177/135/69/81/47/118/21**，ui3b 23 截图。详见 `docs/plans/2026-11-24-action-targets-and-api-fix-state-brief.md`。
+> **2026-11-24（C1a—C2b）**：**应用工作区统一 `code/backend` + `code/frontend`（C1a）、能力钩子（C1b）、EOS 基座替换（C2a）、`eos-dev-kit` 能力包默认启用（C2b）已实施（待评审）**——新应用默认安装 kit（6 个 `eos-*` skill + 2 个护栏插件 + 配置/账号脚本/工具文档/回归测试 + 能力说明；e2e 底座由基座提供），插件默认启用（项目本地自动发现，不写 `plugin` 配置），`docs/capabilities.json` 为选择权威、`app_settings` 为镜像、受管副本带 `_manifest.json`；`opencode.json` 受管目录 edit deny 扩展到 plugins/scripts/docs/tests；**当前工作台验证 opencode 2.2.5（插件 spike PASS，`plugin.ready` 已记录），遵循“一个工作台版本 ↔ 一个 opencode 版本”**。详见 `docs/plans/2026-11-24-eos-dev-kit-c2b-brief.md`。
+> **2026-11-25（D1·开发/修复体验）**：接口设计「让 AI 修」改为等待 Agent 终态（ack→running 间隙显示「已发送 · 等待 Agent…」，不再提前显示「修复完成」；失败/中止/超时明确提示）；开发视图思考原文**默认隐藏**（「显示思考」开关，折叠块标题「思考（模型原文）」）；右侧四张卡片独立折叠（默认全展开）、文件变化全量保留（最多 200）且约 5 行滚动；`CHINESE_INSTRUCTION` 明确内部推理直接中文（best-effort，模型内部推理语言无法保证）。回归 后端 **298** / 前端 **239**、e2e p2/p3/p7-3b **105/177/87**、p4 **159**、api-design **30**。详见 `docs/plans/2026-11-25-dev-ux-fix-d1-brief.md`。
+> **2026-11-25（D2·开发信息单卡）**：右侧四张卡片合并为**一张「开发信息」卡**（默认展开、可收成胶囊、不持久化；固定 4 行：设计参考/会话/文件变化/工作区）；点击行在右侧打开**非模态详情浮层**（一次一个；`×`/Esc/点外关闭；≤1024 右侧抽屉+遮罩；整栏收起/切换会话关闭；Esc 先关浮层）；文件变化按路径聚合 `+A -D`（同路径累加、无 diff 写工具记 0），主卡行摘要 `N 个文件 · +A -D`，详情全量最多 200 + 滚动 + 刷新；设计参考/会话/工作区内容迁入详情，`dev-design-ref`/`dev-fidelity-*`/`dev-file-changes` 等 testid 保留。回归 前端 **245** / 后端 **298**、p4 **191**、p2 105 / p3 177 / p7-3b 87 / api-design 30 / p7-6a 21 / p7-7c 118；详见 `docs/plans/2026-11-25-dev-info-card-d2-brief.md`。
 > 真实 3300/4771：**2026-11-20 曾监听**（PID 40704/41744，启动 16:15:08）；**2026-11-21 只读核对已无 LISTEN、`/api/health` 连接失败、PID 不存在**；**2026-11-23 09:10 曾运行**（3300 PID **39828** `node dist/index.js` 启动 09:10:41；4771 PID **19608** `opencode serve` 2.2.5 启动 09:10:42），用户已确认真实 3300 人工验收**全部通过**（P7-7 评审仍待定）。**2026-11-23 14:00 左右只读核对（当时运行）**：3300 LISTEN PID **23668**（`node dist/index.js`，启动 **2026-11-23 13:32:38**）、4771 LISTEN PID **9092**（`opencode serve` 2.2.5，启动 **13:32:38**），`/api/health` 200（`ok:true`、`runtime.ready:true`、`pendingSessions:0`）；**2026-11-23 17:35 左右只读核对（当时运行）**：3300 LISTEN PID **19900**（`node dist/index.js`，启动 **2026-11-23 17:00:43**）、4771 LISTEN PID **13484**（`opencode serve` 2.2.5，启动 **17:00:43**），`/api/health` 200（`ok:true`、`runtime.ready:true`、`pendingSessions:0`）；`backend/dist` **2026-11-23 17:31:07**、`frontend/dist` **2026-11-23 17:27:02**（O1—O3 构建）。**结束核对（2026-11-24 09:31）已无 3300/4771 LISTEN（用户停止，非本轮启停）**。**运行时（17:00 启动）的进程早于本轮构建，当时运行的是 O1—O3 之前的后端代码；前端 dist 已更新但新 UI 依赖新后端 API，不能只刷新，必须由用户执行 `restart.cmd`/`restart.sh` 后再验收**。历史：14:17（14988/27968）、14:00（23668/9092）、13:12（15992/19208）、09:10（39828/19608）等为旧口径。库为 4 表新结构，`apps>0` 正常；fail-closed 仅针对旧 5 表结构 + `apps>0`。**设计/实施不启停真实实例**；改代码后用 `restart.cmd` / `restart.sh`（stop → 构建 → start → 健康检查），切换/重启由用户按 [`docs/ops/switch-to-agent-first.md`](docs/ops/switch-to-agent-first.md) 执行，工作台不自动切换/回滚；以实际为准。e2e 只用临时目录/端口，未读写真实 `data/`/`projects/`/`.env`。
 
 ## 目标形态
@@ -27,17 +30,19 @@
   - `docs/design/ui-check.md`（应用级开发前后对照表，软门禁；按 Epic 分节）
   - 代码、截图等
 - **设计模板**：应用类型 × 视觉风格 + 页面库（内置 pack 4 类型 × 4 风格 × 25 页）；工作台内 `preview.html` 可预览模板页面，设计模板中心/新建应用 picker/设计视图徽标与「模板页面库」；**自定义设计模板（P7-7）**：模板工作室 `#/studio/<packId>`（页面/spec 校验 + agent 对话 + 草稿预览 + 生成/发布/丢弃），自定义模板预览入口 `template-preview.html?draft=|pack=&page=&embed=1`（reference 复用 `preview.html` iframe，contract 用 synthetic design 原生渲染），`preview.html` 支持 `structurePack/structureDraft` 覆盖结构样式；**设计视图「原型」Tab 用所选模板（应用类型 structure + 视觉风格）原生渲染 `pages.json` 该页**（独立入口 `design-preview.html?app=&page=&type=&style=&embed=1&v=<designHash>`，结构与组件来自模板：`optimized-suite`/`template-stage`/`business-page`/`page-heading`/`panel` + `pm-search`/`pm-toolbar`/`pm-table`/`pm-pagination`/`pm-tree`/`pm-form-dialog`/`pm-echarts`/`pm-steps`/`pm-*`），覆盖 **list / tree-list / page-form / dialog-form / detail / dashboard / main-sub / wizard**；未知配方按 `page.type` 映射到通用模板页，**设计视图只展示设计产物，不再提供「模板风格/线框」切换**；**无显式契约的旧设计自动显示「结构草图（无契约）」并提示补齐契约**（调试入口仅 `?prototype=wireframe`，内部/测试用）；线框渲染器仍消费页面契约（树/弹窗/分页/操作/控件映射，P7-4b），皮肤由所选风格构造（P8-1；`tokens.json`/manifest 用 `styleId`）。**PNG 是模板风格截图**（`design-preview` iframe 内 html2canvas 自截；无显式契约旧设计/截图失败回退线框），自动与手动导出共用同一逻辑。
-- **设计 → 开发关联**：新应用前端是独立 MF remote（`templates/afc-remote`：webpack + Module Federation + PageTemplates + GlobalPreference）；开发 prompt/AGENTS/`adw-frontend-implementation` skill/design digest（应用级）/ui-check（应用级）/一致性检查共同约束实现。
-- **自定义模板应用闭环（P7-7c-1）**：新建应用 picker 列**已发布**自定义 pack（草稿不列）；scaffold 生成 `design-system.json`（`origin`/`preview`/`pages[].kind/source/contractFile`）、reference 蓝图与 `contracts/<page>.json`（contract 页不写 `.vue`）、合并 `structure.css` + 风格 + 设计模板 skill；设计视图 `design-preview` 通过应用内资产接口加载自定义 structure（base 短类 + 内置风格），PNG 截图协议不变；开发 digest/ui-check/fidelity（**14 项**，含 `template-contract`/`api-design`）识别契约页。
+- **设计 → 开发关联**：新应用前端基座来自 `templates/bases/eos-app/frontend`（webpack + Module Federation + standalone + PageTemplates + GlobalPreference），后端来自 `templates/bases/eos-app/backend`（EOS 9 + Spring Boot）；开发 prompt/AGENTS/`adw-frontend-implementation` skill/design digest（应用级）/ui-check（应用级）/一致性检查共同约束实现。
+- **自定义模板应用闭环（P7-7c-1）**：新建应用 picker 列**已发布**自定义 pack（草稿不列）；scaffold 生成 `design-system.json`（`origin`/`preview`/`pages[].kind/source/contractFile`）、reference 蓝图与 `contracts/<page>.json`（contract 页不写 `.vue`）、合并 `structure.css` + 风格 + 设计模板 skill；设计视图 `design-preview` 通过应用内资产接口加载自定义 structure（base 短类 + 内置风格），PNG 截图协议不变；开发 digest/ui-check/fidelity（**21 项**，含 `template-contract`/`api-design` 与 7 项能力/平台检查）识别契约页。
 - **真实模型闭环（P7-7c-2）**：临时 3487/4787 + 真实 opencode 2.2.5 + `packycode-deepseek/deepseek-flash`，工作室 prompt → agent 写 spec（reference + 2 contract）→ 自行生成/校验 → 发布 1.0.0 → 新建应用 → 设计预览/PNG → fidelity **0 fail**；真实 `shell` 越权被 `permission.rejected`，catalog/.opencode/仓库/应用工作区无越界。证据 `docs/plans/evidence/2026-11-21-p7-7-real-model/`（含真实模型驱动的完成判定修复记录）。
-- **一致性检查**：CLI `check-fidelity.mjs` 与 `POST /api/apps/:id/design-fidelity` 共用 **14 项**只读规则（第 13 项 `template-contract`、第 14 项 `api-design`；契约页跳过蓝图、校验 `contracts/<page>.json`；接口文档缺文件/覆盖缺口 warn，errors fail），开发视图展示报告；只报告、不阻断、不做像素比对。
-- 扩展能力：3 个方法 skill（需求/设计/接口设计）+ 开发方法 skill（含一致性检查脚本）+ 2 个团队 skill + 需求模板 skill（`adw-template-req-*`）+ 设计模板 skill（`adw-template-proto-<applicationType>`）+ 6 个 command；需求模板库在 DB（4 表），应用内自动分发/同步。
+- **一致性检查**：CLI `check-fidelity.mjs` 与 `POST /api/apps/:id/design-fidelity` 共用 **21 项**只读规则（14 项设计一致性：第 13 项 `template-contract`、第 14 项 `api-design`，契约页跳过蓝图、校验 `contracts/<page>.json`；接口文档缺文件/覆盖缺口 warn，errors fail；**另 7 项能力/平台检查** `app-layout`/`capabilities-doc`/`capability-assets`/`agents-blocks`/`permission-floor`/`base-cleanliness`/`e2e-harness` 只可能 pass/warn，无设计时 2+7=9 项；`base-cleanliness` 需 CLI `--base` 或后端注册表基座目录），开发视图展示报告；只报告、不阻断、不做像素比对。
+- **能力包（C2b）**：`templates/capabilities/eos-dev-kit/` = 6 个 `eos-*` skill + 2 个护栏插件（`prohibition-guard`、`skill-compaction-policy`）+ 插件配置/账号脚本/工具文档/回归测试 + 能力说明；**新建应用默认启用**（显式 `capabilities: []` 可关闭，未知能力 400），受管副本写入 `.opencode/**`、`docs/capabilities/eos-dev-kit/**` 并带 `_manifest.json`；**e2e 底座由基座提供 `code/frontend/e2e/`，kit 不安装/不覆盖已存在目标**；`docs/capabilities.json` 是选择权威、`app_settings` 为镜像；AGENTS 能力区块指向 `docs/capabilities/index.md`，开发期以能力 skill 为准。插件按项目本地自动发现（不写 `plugin` 配置项）；**当前工作台验证 opencode 2.2.5（spike PASS），遵循“一个工作台版本 ↔ 一个 opencode 版本”**。
+- **基座/能力选择与能力中心（C3a/C3b）**：只读 `GET /api/bases`、`/api/capabilities`（默认能力 `defaults` + 引用应用）；新建应用选择基座、多选能力（默认 kit，可全部取消）、按 `configSchema.group` 分组填写配置（secret 不回显、不写 DB）；提交 `base/capabilities/config`，`config` 优先于 legacy secrets / 默认值。**能力中心（`CapabilityCenter`）**：内置/本机能力列表与详情，安装只支持**本机绝对目录**（临时目录 + rename 原子复制、整树校验、不执行包内脚本/不联网），删除本机能力（内置 403、被应用引用 409 附应用列表）；**应用能力（「更多 → 应用能力」）**：基座固定，能力多选（不兼容禁用），保存同步受管副本 + `docs/capabilities.json`/index/镜像/AGENTS 区块；移除能力不改业务代码，提示「代码引用需 agent 清理」；不做版本升级/回滚。
+- 扩展能力：3 个方法 skill（需求/设计/接口设计）+ 开发方法 skill（含一致性检查脚本）+ 2 个团队 skill + 需求模板 skill（`adw-template-req-*`）+ 设计模板 skill（`adw-template-proto-<applicationType>`）+ 能力 skill（`eos-*`）+ 6 个 command；模板库在 DB（4 表），应用内自动分发/同步。
 - 工作台只负责：应用与工作区生命周期、会话与模型、产物解析/校验/变化通知、三个视图的呈现。
 
 详细设计：[`docs/plans/2026-11-18-agent-first-workbench-design.md`](docs/plans/2026-11-18-agent-first-workbench-design.md)
 P6 设计：[`docs/plans/2026-11-18-agent-first-workbench-p6-design.md`](docs/plans/2026-11-18-agent-first-workbench-p6-design.md)
 P7 设计：[`docs/plans/2026-11-19-design-template-and-dev-linkage-p7-design.md`](docs/plans/2026-11-19-design-template-and-dev-linkage-p7-design.md)
-最近一期交接单：[`docs/plans/2026-11-20-phase1-handover-and-next-session-prompt.md`](docs/plans/2026-11-20-phase1-handover-and-next-session-prompt.md)（第一阶段收尾 + 新会话话术；P1—P12 见同目录）
+最近一期交接单：[`docs/plans/2026-11-25-capability-center-c3b-brief.md`](docs/plans/2026-11-25-capability-center-c3b-brief.md)（C3b 能力中心/应用能力增删；C0—C3b 与 P1—P12 见同目录）
 当前状态：[`docs/STATUS.md`](docs/STATUS.md)
 汇报材料：[`docs/report/ai-dev-workbench-overview.md`](docs/report/ai-dev-workbench-overview.md)
 真实实例切换：[`docs/ops/switch-to-agent-first.md`](docs/ops/switch-to-agent-first.md)
@@ -47,12 +52,12 @@ P7 设计：[`docs/plans/2026-11-19-design-template-and-dev-linkage-p7-design.md
 ```text
 backend/            Express + SQLite（应用/模板/会话/产物解析/文件监听）
 frontend/           Vue3 + Vite（需求/设计/开发三视图）
-templates/eos-app/  脱敏 EOS 9.0.0 应用模板（应用 backend/ 的起点）
-templates/afc-remote/  AFCenter 子应用 MF remote 骨架（应用 frontend/ 的起点）
+templates/bases/eos-app/  EOS 9 应用基座包（pack.json + AGENTS.base.md + backend/ + frontend/；应用 code/backend、code/frontend 的起点）
+templates/capabilities/eos-dev-kit/  EOS 开发能力套件（6 skills + 2 插件 + 配置/脚本/文档/测试/e2e + 能力说明；新建应用默认启用）
 templates/design-system/  内置设计模板包（应用类型/风格/页面蓝图）+ 共享 component-controls.json
 templates/workshop/ 设计模板工作室资产源（skills/adw-design-template-authoring 的 SKILL.md/references + spec/css/generator + 薄 CLI、commands/generate-design-template.md；P7-7a/b-1/b-2a/b-2b/c-1/c-2 已落地）
 templates/agent/    内置 skills / commands 源（分发到应用 .opencode/）
-docs/plans/         设计稿、P1—P12 交接单与索引
+docs/plans/         设计稿、P1—P12 / C0—C2 交接单与索引
 docs/report/        汇报材料（md / 单文件离线 HTML / A4 PDF / 流程图 SVG+PNG / 截图）
 docs/ops/           运维清单（真实实例切换）
 projects/           运行时应用工作区（gitignored）
@@ -72,34 +77,35 @@ npm run dev
 # 构建
 npm run build
 
-# 后端测试（当前基线 243 项；使用临时 RG_DATA_DIR/RG_PROJECTS_DIR 更安全）
+# 后端测试（当前基线 298 项；使用临时 RG_DATA_DIR/RG_PROJECTS_DIR 更安全）
 npm test --prefix backend
 
 # 底座冒烟（临时库/目录 + 端口 3416，默认不启动 opencode）
 npm run smoke:workspace --prefix backend
 
 # 真实 opencode 冒烟（不调用模型）
-npm run smoke:assets --prefix backend   # skills/commands 实际加载（4719；2 方法 + 1 开发 + 2 团队 + 模板 skill + 5 command）
+npm run smoke:assets --prefix backend   # skills/commands 实际加载（4719；4 方法/开发 + 2 团队 + 模板 skill + 6 command）
 npm run smoke:dev --prefix backend      # 会话生命周期（3424/4724）
 
-# 前端单测（当前基线 230 项）
+# 前端单测（当前基线 245 项）
 npm test --prefix frontend
 
 # Playwright 验收（stub 后端，不调用模型；需先 npm run build --prefix frontend）
 # 首次需安装浏览器：npx playwright install chromium
 npm run e2e:p2 --prefix backend         # 105 条断言（左对话+右文档、拖拽/复位、窄屏左抽屉、章节「问 AI」+隐藏上下文）
 npm run e2e:p3 --prefix backend         # 177（无中栏、页面集/页面 Tabs、总览在线画布缩放/平移/导出、ER 去 chips/右上浮层+胶囊/自动适应/Ctrl+滚轮）
-npm run e2e:p4 --prefix backend         # 135
+npm run e2e:p4 --prefix backend         # 191（空态/首条提示/开发信息单卡+4 行/详情浮层切换·关闭·胶囊/流式/思考开关/文件变化聚合+滚动+刷新/权限/停止/归档/compact/响应式抽屉）
 npm run e2e:preview --prefix backend    # 93（25 页 × 4 风格的预览宿主；含 embed 断言）
-npm run e2e:p7-3b --prefix backend      # 77（设计模板中心/新建应用/设计视图 + 自定义入口/空态/新建 + 390×844 移动断言）
+npm run e2e:p7-3b --prefix backend      # 87（设计模板中心/新建应用（基座/能力/配置）/设计视图 + 自定义入口/空态/新建 + 390×844 移动断言）
 npm run e2e:p7-7b --prefix backend      # 73（模板中心自定义模板/工作室/生成/预览/发布/删除保护；picker 列已发布自定义 pack；390×844 三块可达）
 npm run e2e:p7-7c --prefix backend      # 118（自定义模板 → 新建应用 → 设计预览/PNG → digest/ui-check/fidelity 闭环；390×844 原型断言）
 npm run e2e:p7-4b --prefix backend      # 47（线框渲染器树/弹窗/分页/操作/控件；用 ?prototype=wireframe 调试参数进入）
 npm run e2e:p9 --prefix backend         # 69（设计产物模板原生渲染：tree-list/list/dialog-form；无契约自动结构草图，无切换按钮；布局/总览断言在 p3）
 npm run e2e:p10 --prefix backend        # 81（detail/dashboard/main-sub/wizard 模板化 + 模板风格 PNG 真实截图与主色采样；无切换按钮）
-npm run e2e:p7-6a --prefix backend      # 21（开发视图一致性检查，14 项）
-npm run e2e:api-design --prefix backend # 28（接口设计 Tab：渲染/覆盖/校验/让 AI 修一键发送+修复状态/空态/错误态）
+npm run e2e:p7-6a --prefix backend      # 21（开发视图一致性检查，21 项）
+npm run e2e:api-design --prefix backend # 30（接口设计 Tab：渲染/覆盖/校验/让 AI 修一键发送+延迟进入 running 不提前完成/空态/错误态）
 npm run e2e:design-interaction --prefix backend # 30（交互层：dialog-form 弹窗 / main-sub+page-form 切页 / 显式 actionTargets / 临时表单 / 确认；不写数据）
+npm run e2e:capabilities --prefix backend # 46（能力中心：内置/本机、本机目录安装/删除、引用 409、应用能力取消/恢复；3452/4452）
 
 # 重新生成汇报材料（md → 单文件 HTML + A4 PDF；SVG → PNG）
 npm run build:report --prefix backend
@@ -150,11 +156,11 @@ chmod +x start.sh stop.sh restart.sh
 
 ## 安全
 
-- `templates/eos-app/` 已把示例中的 DB 密码、Nacos 密码、Redis 地址、`eos.application.sys-key`、邮件账号替换为占位符。
+- `templates/bases/eos-app/backend` 已把示例中的 DB 密码、Nacos 密码、Redis 地址、`eos.application.sys-key`、邮件账号替换为占位符；应用名/端口/sys-key/DB/邮件在创建应用时渲染，未提供写 `CHANGE_ME`。
 - 不要提交任何真实凭据；`projects/`、`data/`、`.env` 已在 `.gitignore` 中忽略。
 - serve 随机密码只存在内存；日志与 API 响应统一脱敏。
 - 应用创建时填写的 EOS sys-key / DB / 邮件信息只写入 `projects/<app-id>/`，不写入工作台数据库；未填写项为 `CHANGE_ME`。
-- `templates/eos-app/src/META-INF/_srv/primetonlicense.xml` 是示例 license，正式使用前替换为团队 license。
+- `templates/bases/eos-app/backend/src/META-INF/_srv/primetonlicense.xml` 是示例 license，正式使用前替换为团队 license。
 - 内部 Maven 仓库、EOS 制品、Nacos/MySQL/Redis 是应用构建/运行的外部前提，尚未做运行态验证。
 
 ## 汇报材料

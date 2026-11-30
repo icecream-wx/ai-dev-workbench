@@ -28,6 +28,7 @@
           <RgButton variant="primary" size="lg" data-testid="home-new-app" @click="dialogOpen = true">新建应用</RgButton>
           <RgButton data-testid="home-template-library" @click="templateOpen = true">模板库</RgButton>
           <RgButton data-testid="home-design-templates" @click="designTemplateOpen = true">设计模板</RgButton>
+          <RgButton data-testid="home-capability-center" @click="capabilityOpen = true">能力中心</RgButton>
         </div>
       </section>
 
@@ -143,6 +144,10 @@
               <span class="quick-icon"><el-icon><Brush /></el-icon></span>
               <span class="quick-text"><strong>设计模板</strong><small>应用类型 × 视觉风格 + 页面库</small></span>
             </RgButton>
+            <RgButton variant="ghost" class="quick-item" @click="capabilityOpen = true">
+              <span class="quick-icon"><el-icon><Box /></el-icon></span>
+              <span class="quick-text"><strong>能力中心</strong><small>内置/本机能力包安装与删除</small></span>
+            </RgButton>
           </section>
 
           <section class="rg-card runtime-card" data-testid="home-runtime">
@@ -188,16 +193,18 @@
     <NewAppDialog v-model="dialogOpen" @created="onCreated" />
     <TemplateLibraryDialog v-model="templateOpen" @changed="refresh" />
     <DesignTemplateCenter v-model="designTemplateOpen" mode="browse" />
+    <CapabilityCenter v-model="capabilityOpen" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowRight, Brush, FolderOpened, Moon, MoreFilled, Plus, Sunny } from '@element-plus/icons-vue'
+import { ArrowRight, Box, Brush, FolderOpened, Moon, MoreFilled, Plus, Sunny } from '@element-plus/icons-vue'
 import NewAppDialog from './NewAppDialog.vue'
 import TemplateLibraryDialog from './TemplateLibraryDialog.vue'
 import DesignTemplateCenter from './DesignTemplateCenter.vue'
+import CapabilityCenter from './CapabilityCenter.vue'
 import StatePanel from '../shared/StatePanel.vue'
 import RgButton from '../shared/RgButton.vue'
 import RgChip from '../shared/RgChip.vue'
@@ -231,6 +238,7 @@ const runtimeError = ref('')
 const dialogOpen = ref(false)
 const templateOpen = ref(false)
 const designTemplateOpen = ref(false)
+const capabilityOpen = ref(false)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 let pollCount = 0
 

@@ -743,7 +743,7 @@ function apiIssueCounts(): { errorCount: number; warningCount: number } {
   return { errorCount: summary.errorCount, warningCount: summary.warningCount }
 }
 
-/** B7：接口设计「让 AI 修」一键填入并发送，完成后按实际校验结果显示剩余警告 */
+/** B7：接口设计「让 AI 修」一键填入并发送，等 Agent 真正结束后按实际校验结果显示剩余警告 */
 async function fixApiWithAi(text: string): Promise<void> {
   if (chatBusy.value) {
     ElMessage.warning('当前会话运行中，请稍后再试')
@@ -751,16 +751,22 @@ async function fixApiWithAi(text: string): Promise<void> {
   }
   apiFixBefore.value = apiIssueCounts()
   if (narrow.value) chatOpen.value = true
-  clearApiFixTimer()
+  const seq = ++apiFixSeq
   apiFixState.value = 'running'
   apiFixSummary.value = 'AI 正在修复接口设计…'
-  const ok = await chatRef.value?.sendComposer(text)
+  const chat = chatRef.value
+  const ok = await chat?.sendComposer(text)
   if (!ok) {
-    clearApiFixTimer()
+    if (seq !== apiFixSeq) return
     apiFixState.value = 'idle'
     apiFixSummary.value = ''
     ElMessage.warning('接口修复未发出（可能会话运行中或只读）')
+    return
   }
+  // B7/D1：以 Agent 终态为准（ack 后可能延迟进入 running），不再用 chatBusy 短时抖动猜测完成
+  const result = await chat?.waitForTerminal(API_FIX_TIMEOUT_MS)
+  if (seq !== apiFixSeq || apiFixState.value !== 'running') return
+  await finalizeApiFix(result ?? 'timeout')
 }
 
 function fillComposer(text: string): void {
@@ -791,18 +797,29 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') closeDrawers()
 }
 
-/** B7：接口修复完成判定（避免“发送 ack”把运行态误判为结束） */
-let apiFixTimer: ReturnType<typeof setTimeout> | null = null
+/** B7/D1：接口修复完成判定（以 Agent 终态为准；超时兜底） */
+const API_FIX_TIMEOUT_MS = 30 * 60 * 1000
+let apiFixSeq = 0
 
-function clearApiFixTimer(): void {
-  if (apiFixTimer) {
-    clearTimeout(apiFixTimer)
-    apiFixTimer = null
+async function finalizeApiFix(result: 'succeeded' | 'failed' | 'interrupted' | 'idle' | 'timeout'): Promise<void> {
+  if (result === 'failed') {
+    apiFixState.value = 'done'
+    apiFixSummary.value = '修复失败，请查看对话或稍后重试'
+    ElMessage.error(apiFixSummary.value)
+    return
   }
-}
-
-async function finalizeApiFix(): Promise<void> {
-  if (chatBusy.value || apiFixState.value !== 'running') return
+  if (result === 'interrupted') {
+    apiFixState.value = 'done'
+    apiFixSummary.value = '修复已中止，请刷新查看最新校验结果'
+    ElMessage.warning(apiFixSummary.value)
+    return
+  }
+  if (result === 'timeout') {
+    apiFixState.value = 'done'
+    apiFixSummary.value = '修复超时，请刷新查看最新校验结果'
+    ElMessage.warning(apiFixSummary.value)
+    return
+  }
   try {
     await loadAll(true)
     const after = apiIssueCounts()
@@ -815,19 +832,9 @@ async function finalizeApiFix(): Promise<void> {
   }
 }
 
-// B7：chatBusy true → false 后延迟确认；若又回到运行中则不结束
-watch(chatBusy, (busy, wasBusy) => {
-  if (!wasBusy || busy || apiFixState.value !== 'running') return
-  clearApiFixTimer()
-  apiFixTimer = setTimeout(() => {
-    apiFixTimer = null
-    void finalizeApiFix()
-  }, 400)
-})
-
-// 切换 Tab 时重置修复状态，避免旧状态常驻
+// 切换 Tab 时重置修复状态并让在途等待失效，避免旧状态常驻/旧结果回写
 watch(tab, () => {
-  clearApiFixTimer()
+  apiFixSeq += 1
   apiFixState.value = 'idle'
   apiFixSummary.value = ''
 })
@@ -847,7 +854,7 @@ onUnmounted(() => {
   if (reloadTimer) clearTimeout(reloadTimer)
   if (exportTimer) clearTimeout(exportTimer)
   exportTimer = null
-  clearApiFixTimer()
+  apiFixSeq += 1
   window.removeEventListener('resize', syncNarrow)
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
